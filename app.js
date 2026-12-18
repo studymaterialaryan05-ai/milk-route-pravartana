@@ -344,120 +344,155 @@ function showLiveWaiting(){const lock=document.getElementById('lockBtn'),next=do
 function renderRoundDebrief(row){
  const host=document.getElementById('roundDebrief');if(!host)return;
  const r=rounds[row.round-1],pred=row.prediction||{};
- host.style.display='block';
  const predictedVolume=pred.volume==null||pred.volume===''?'Not entered':Number(pred.volume).toLocaleString('en-IN')+' L';
  const predictedCash=pred.cash==null||pred.cash===''?'Not entered':'₹'+Number(pred.cash).toLocaleString('en-IN');
- const actualForecast='Predicted output: '+predictedVolume+' · Actual output: '+Number(row.delivered).toLocaleString('en-IN')+' L. Predicted cash impact: '+predictedCash+' · Actual: ₹'+Math.round(row.profit).toLocaleString('en-IN')+'.';
- host.innerHTML='<div class="debrief-heading"><span>STAGE '+String(row.round).padStart(2,'0')+' · LEARNING DEBRIEF</span><h3>What happened to your milk?</h3></div><div class="debrief-stats"><div><small>INPUT VOLUME</small><b>'+Number(row.collected).toLocaleString('en-IN')+' L</b></div><div><small>DELIVERED</small><b>'+Number(row.delivered).toLocaleString('en-IN')+' L</b></div><div><small>REJECTED / LOST</small><b>'+Number(row.rejected+row.spoiled).toLocaleString('en-IN')+' L</b></div><div><small>ON-TIME SERVICE</small><b>'+Number(row.onTime).toLocaleString('en-IN')+' L</b></div><div><small>OPERATING RESULT</small><b>₹'+Math.round(row.profit).toLocaleString('en-IN')+'</b></div></div><div class="debrief-lesson"><b>YOUR FORECAST VS OUTCOME</b><p>'+actualForecast+'</p></div><div class="debrief-lesson"><b>YOUR OPERATING LEVERS</b><p>'+escapeHtml((row.selectedInputs||[]).join(' · '))+'</p></div><div class="debrief-lesson"><b>YOUR OPERATING LOGIC</b><p>'+escapeHtml(row.rationale||'No rationale recorded.')+'</p></div><div class="debrief-lesson"><b>OPERATIONS LESSON</b><p>'+r.lesson+'</p></div><div class="debrief-lesson"><b>DISCUSSION QUESTION</b><p>'+r.reflection+'</p></div>';
+ host.style.display='block';
+ host.innerHTML='<div class="debrief-heading"><span>STAGE '+String(row.round).padStart(2,'0')+' · LEARNING DEBRIEF</span><h3>What happened to your milk?</h3></div><div class="debrief-stats"><div><small>INPUT VOLUME</small><b>'+Number(row.collected).toLocaleString('en-IN')+' L</b></div><div><small>DELIVERED</small><b>'+Number(row.delivered).toLocaleString('en-IN')+' L</b></div><div><small>REJECTED</small><b>'+Number(row.rejected||0).toLocaleString('en-IN')+' L</b></div><div><small>HELD / SPOILED</small><b>'+Number((row.held||0)+(row.spoiled||0)).toLocaleString('en-IN')+' L</b></div><div><small>OPERATING RESULT</small><b>₹'+Math.round(row.profit).toLocaleString('en-IN')+'</b></div></div><div class="debrief-lesson"><b>YOUR FORECAST VS OUTCOME</b><p>Predicted output: '+predictedVolume+' · Actual output: '+Number(row.delivered).toLocaleString('en-IN')+' L. Predicted cash impact: '+predictedCash+' · Actual: ₹'+Math.round(row.profit).toLocaleString('en-IN')+'.</p></div><div class="debrief-lesson"><b>YOUR OPERATING PLAN</b><p>'+escapeHtml((row.selectedInputs||[]).join(' · '))+'</p></div><div class="debrief-lesson"><b>YOUR OPERATING LOGIC</b><p>'+escapeHtml(row.rationale||'No rationale recorded.')+'</p></div><div class="debrief-lesson"><b>OPERATIONS LESSON</b><p>'+r.lesson+'</p></div><div class="debrief-lesson"><b>DISCUSSION QUESTION</b><p>'+r.reflection+'</p></div>';
 }
 function calculateDecision(){
  const round=rounds[state.round-1],v=state.choices,chain=state.chain||initialChain();
  const effects=state.event&&Number(state.event.round)===Number(state.round)?(state.event.effects||{}):{};
  const inputMilk=Math.max(0,Number(chain.milkVolume)||0);
- let collected=inputMilk,rejected=0,spoiled=0,delivered=0,onTime=0,profit=0,volumeAfter=0;
- let reason=[];
- if(effects.quality)chain.quality=clamp(chain.quality+effects.quality);
- if(effects.cold)chain.cold=clamp(chain.cold+effects.cold);
- if(effects.service)chain.service=clamp(chain.service+effects.service);
- if(effects.yield)chain.yield=clamp(chain.yield+effects.yield);
- if(effects.reliability)chain.reliability=clamp(chain.reliability+effects.reliability);
- if(effects.waste)chain.waste=clamp(chain.waste+effects.waste,0,50);
+ let collected=inputMilk,rejected=0,held=0,spoiled=0,delivered=0,onTime=0,profit=0;
+ const selectedInputs=[];
+ const addEffects=()=>{chain.quality=clamp(chain.quality+Number(effects.quality||0));chain.cold=clamp(chain.cold+Number(effects.cold||0));chain.service=clamp(chain.service+Number(effects.service||0));chain.yield=clamp(chain.yield+Number(effects.yield||0));chain.reliability=clamp(chain.reliability+Number(effects.reliability||0));chain.waste=clamp(chain.waste+Number(effects.waste||0),0,50);profit+=Number(effects.cash||0)};
+ addEffects();
  if(state.round===1){
-  const planned=Number(v.milkTarget??6500),shifts=Number(v.collectionShifts??2),rate=Number(v.producerPrice??34),support=Number(v.producerServices??20000);
-  collected=clamp(planned+Number(effects.volume||0),3000,10000);
-  const shiftScore=100-Math.abs(shifts-2)*12;
-  chain.quality=clamp(chain.quality+(support/50000)*4+(shifts-1)*1.5);
-  chain.service=clamp(chain.service+(shifts-1)*5);
-  chain.reliability=clamp(chain.reliability+(shifts-1)*3);
-  state.trust=clamp(state.trust+(rate-33)*1.15+(support/10000)*1.6-Math.max(0,shifts-2)*2);
-  chain.capitalFit=clamp(chain.capitalFit-Math.abs(rate-34)*2-support/10000+4);
-  chain.riskFit=clamp(chain.riskFit+(shiftScore-80)*.12);
-  const rejectRate=clamp(1.2+Math.max(0,88-chain.quality)*.035,.5,7)/100;
-  rejected=Math.round(collected*rejectRate);
-  volumeAfter=collected-rejected;delivered=volumeAfter;chain.milkVolume=volumeAfter;
-  profit=Math.round(collected*.9-Math.abs(rate-34)*collected*.07-support*.22-6500);
-  reason=['Procurement '+collected.toLocaleString('en-IN')+' L','Producer rate ₹'+rate+'/L','Collection windows '+shifts,'Producer services ₹'+support.toLocaleString('en-IN')];
+  const groups=['buffalo','smallCow','remote'];
+  const litres=groups.map(k=>Math.max(0,Number(v[k+'Litres']??0)));
+  const rates=groups.map(k=>Math.max(0,Number(v[k+'Rate']??0)));
+  const requested=litres.reduce((a,b)=>a+b,0),capacity=Math.max(1,Number(v.societyCapacity??7000));
+  collected=Math.min(requested+Number(effects.volume||0),capacity);
+  rejected=Math.max(0,requested+Number(effects.volume||0)-collected);
+  const weightedBill=groups.reduce((sum,k,i)=>sum+litres[i]*rates[i],0);
+  const avgRate=requested?weightedBill/requested:0;
+  const buffaloShare=requested?litres[0]/requested:0;
+  const remoteShare=requested?litres[2]/requested:0;
+  const support=Math.max(0,Number(v.supportInvestment||0));
+  state.trust=clamp(state.trust+(avgRate-34)*1.1+Math.min(8,support/5000)-Math.max(0,0.12-remoteShare)*22);
+  chain.quality=clamp(chain.quality+(buffaloShare-.35)*8+(support/60000)*3);
+  chain.service=clamp(chain.service+(collected/Math.max(1,requested)*100-90)*.12);
+  chain.reliability=clamp(chain.reliability+(collected>=requested?3:-5));
+  chain.capitalFit=clamp(chain.capitalFit+8-Math.abs(avgRate-34)*1.6-support/12000-Math.max(0,requested-capacity)*.01);
+  chain.riskFit=clamp(chain.riskFit+4-Math.max(0,requested-capacity)*.012);
+  delivered=collected;
+  chain.milkVolume=delivered;
+  const acceptedBill=groups.reduce((sum,k,i)=>sum+Math.min(litres[i],requested?collected*litres[i]/requested:0)*rates[i],0);
+  profit=Math.round(delivered*(42-avgRate)-support*.45-6500+profit);
+  selectedInputs.push('Buffalo offer '+litres[0].toLocaleString('en-IN')+' L at ₹'+rates[0]+'/L','Small cow offer '+litres[1].toLocaleString('en-IN')+' L at ₹'+rates[1]+'/L','Remote offer '+litres[2].toLocaleString('en-IN')+' L at ₹'+rates[2]+'/L','Producer service budget ₹'+support.toLocaleString('en-IN'),'Estimated procurement bill ₹'+Math.round(acceptedBill).toLocaleString('en-IN'));
+  chain.totalCollected=collected;
  }
  if(state.round===2){
-  const sample=Number(v.sampleCoverage??90),temp=Number(v.chillSetpoint??4),capacity=Number(v.bmcCapacity??7000),cleaning=Number(v.cleaningMinutes??18);
-  const capacityRatio=clamp(capacity/Math.max(1,inputMilk),0,1);
-  const tempPenalty=Math.max(0,temp-4)*1.35;
-  const samplingGap=(100-sample)*.045;
-  const sanitationPenalty=Math.max(0,15-cleaning)*.18;
-  const rejectionRate=clamp(1.1+samplingGap+tempPenalty*.25+sanitationPenalty,.5,12)/100;
-  const spoilRate=clamp(.5+Math.max(0,temp-4)*1.5+(1-capacityRatio)*8+sanitationPenalty*.4,.2,18)/100;
-  rejected=Math.round(inputMilk*rejectionRate);spoiled=Math.round(inputMilk*spoilRate);
-  delivered=Math.max(0,inputMilk-rejected-spoiled);
-  chain.quality=clamp(chain.quality+(sample-75)*.12+Math.min(8,cleaning*.22)-tempPenalty*2);
-  chain.cold=clamp(chain.cold+(capacityRatio*12)-Math.max(0,temp-4)*12+Math.max(0,4-temp)*.4);
-  chain.reliability=clamp(chain.reliability+(capacityRatio-.8)*12+(cleaning-15)*.22);
-  chain.capitalFit=clamp(chain.capitalFit-Math.max(0,capacity-inputMilk)*.0015+Math.min(8,capacityRatio*8));
-  chain.milkVolume=delivered;volumeAfter=delivered;
-  profit=Math.round(inputMilk*.65-capacity*.55-cleaning*85+(sample*22)-Math.max(0,4-temp)*100);
-  reason=['Testing coverage '+sample+'%','Chilling setpoint '+temp+'°C','BMC capacity '+capacity.toLocaleString('en-IN')+' L','Cleaning '+cleaning+' min'];
+  const lotInfo=[{id:'A',share:.40,risk:1.0,test:'routine'},{id:'B',share:.35,risk:6.5,test:'acidity'},{id:'C',share:.25,risk:16,test:'antibiotic'}];
+  let accepted=0,testingCost=0,unsafeRelease=0;
+  for(const lot of lotInfo){
+   const volume=Math.round(inputMilk*lot.share),action=v['lot'+lot.id+'Action']||'hold',test=v['lot'+lot.id+'Test']||'none';
+   const cost=test==='none'?0:test==='routine'?700:test==='acidity'?1500:test==='antibiotic'?2200:1300;
+   const funded=cost===0||Number(v.qualityTestingBudget||0)>=testingCost+cost;
+   if(funded)testingCost+=cost;
+   const testEffective=funded&&(test===lot.test||test==='routine'&&lot.id==='A');
+   if(action==='reject'){rejected+=volume;selectedInputs.push('Lot '+lot.id+': rejected');}
+   else if(action==='hold'){held+=volume;selectedInputs.push('Lot '+lot.id+': held for confirmation');}
+   else{
+    accepted+=volume;selectedInputs.push('Lot '+lot.id+': released after '+(testEffective?test:'no effective confirmatory test'));
+    if(lot.risk>1&&!testEffective)unsafeRelease+=lot.risk;
+   }
+  }
+  const temp=Number(v.coolingTarget??4),tempPenalty=Math.max(0,temp-4);
+  const qualityPenalty=unsafeRelease*0.45+tempPenalty*2;
+  chain.quality=clamp(chain.quality+6-(unsafeRelease*.55)-tempPenalty*2);
+  chain.cold=clamp(chain.cold+8-tempPenalty*12);
+  chain.reliability=clamp(chain.reliability+(testingCost>0?4:0)-unsafeRelease*.25);
+  chain.capitalFit=clamp(chain.capitalFit+5-testingCost/2500-tempPenalty*1.5);
+  const coolingLoss=Math.round(accepted*clamp(tempPenalty*.025,0,.12));
+  spoiled=coolingLoss;
+  delivered=Math.max(0,accepted-coolingLoss);
+  chain.milkVolume=delivered;
+  profit=Math.round(delivered*2.7-testingCost-Number(v.qualityTestingBudget||0)*.1-Math.max(0,4-temp)*350+profit);
+  selectedInputs.push('Laboratory spend ₹'+testingCost.toLocaleString('en-IN'),'BMC target '+temp+'°C','Unfunded / missed test risk '+Math.round(qualityPenalty));
  }
  if(state.round===3){
-  const routes=Number(v.routeCount??3),capacity=Number(v.tankerCapacity??7000),distance=Number(v.routeDistance??45),outsourced=Number(v.outsourcedShare??30);
-  const fleetCapacity=routes*capacity,loadRatio=Math.min(1,fleetCapacity/Math.max(1,inputMilk));
-  const distancePenalty=Math.max(0,distance-60)*.12,delayPenalty=Math.max(0,distance-45)*.1;
-  const capacityLoss=clamp((1-loadRatio)*100+distancePenalty,0,45)/100;
-  const transported=Math.round(inputMilk*(1-capacityLoss));
-  const spoilRate=clamp(.5+Math.max(0,distance-45)*.035+Math.max(0,distance-60)*.06,.2,8)/100;
-  rejected=Math.max(0,inputMilk-transported);spoiled=Math.round(transported*spoilRate);
-  delivered=Math.max(0,transported-spoiled);
-  chain.service=clamp(chain.service+(loadRatio-.85)*28-distancePenalty*1.5);
-  chain.cold=clamp(chain.cold-Math.max(0,distance-50)*.15);
-  chain.reliability=clamp(chain.reliability+(routes>=2?3:-5)+(outsourced>=20&&outsourced<=60?3:-Math.abs(outsourced-40)*.035)-delayPenalty);
-  chain.capitalFit=clamp(chain.capitalFit+5-Math.abs(outsourced-35)*.12-Math.max(0,routes-4)*2);
-  chain.riskFit=clamp(chain.riskFit+(outsourced>0?2:0)-distancePenalty);
-  chain.milkVolume=delivered;volumeAfter=delivered;
-  profit=Math.round(transported*1.15-routes*distance*85-outsourced*45-4200);
-  reason=['Routes '+routes,'Fleet capacity '+fleetCapacity.toLocaleString('en-IN')+' L','Average distance '+distance+' km','Outsourced fleet '+outsourced+'%'];
+  const routes=[{key:'north',cap:2600,km:35,stops:3},{key:'river',cap:2200,km:48,stops:4},{key:'remoteRoute',cap:1800,km:68,stops:5}];
+  let routed=0,routeCost=0,lateLoss=0,routeOnTime=0;
+  for(const route of routes){
+   const volume=Math.max(0,Number(v[route.key+'Volume']||0));
+   const vehicle=v[route.key+'Vehicle']||'insulated',departure=v[route.key+'Departure']||'06:00';
+   const vehicleCapacity=vehicle==='insulated'?route.cap:vehicle==='contract'?route.cap*.9:route.cap*.58;
+   const loaded=Math.min(volume,vehicleCapacity);
+   const overload=Math.max(0,volume-loaded);rejected+=overload;
+   const lateHours=Math.max(0,Number(departure.slice(0,2))-6);
+   const handlingLoss=vehicle==='cans'?.035:vehicle==='contract'?.018:.008;
+   const timeLoss=clamp(lateHours*.018+Math.max(0,route.km-50)*.0008,0,.12);
+   const loss=Math.round(loaded*(handlingLoss+timeLoss));
+   lateLoss+=loss;routed+=Math.max(0,loaded-loss);
+   if(lateHours===0)routeOnTime+=Math.max(0,loaded-loss);
+   routeCost+=route.km*(vehicle==='contract'?105:vehicle==='cans'?65:82)+route.stops*260;
+   selectedInputs.push(route.key+' route '+volume.toLocaleString('en-IN')+' L · '+vehicle+' · '+departure);
+  }
+  const unallocated=Math.max(0,inputMilk-routes.reduce((sum,r)=>sum+Number(v[r.key+'Volume']||0),0));
+  rejected+=unallocated;spoiled=lateLoss;delivered=routed;
+  const routeCoverage=inputMilk?routed/inputMilk*100:0;
+  chain.service=clamp(chain.service+(routeCoverage-92)*.3+Number(effects.service||0));
+  chain.cold=clamp(chain.cold-(lateLoss/Math.max(1,inputMilk))*100*.4);
+  chain.reliability=clamp(chain.reliability+(routeOnTime/Math.max(1,routed)*100-85)*.18);
+  chain.capitalFit=clamp(chain.capitalFit+6-routes.filter(r=>Number(v[r.key+'Volume']||0)>0).length*1.2-routeCost/1200);
+  chain.riskFit=clamp(chain.riskFit+5-(unallocated/Math.max(1,inputMilk))*100*.22);
+  chain.milkVolume=delivered;
+  profit=Math.round(delivered*1.75-routeCost-4200+profit);
+  selectedInputs.push('Total route allocation '+routes.reduce((sum,r)=>sum+Number(v[r.key+'Volume']||0),0).toLocaleString('en-IN')+' L','Unallocated / overload '+(unallocated+rejected-unallocated).toLocaleString('en-IN')+' L');
  }
  if(state.round===4){
-  const capacity=Number(v.plantCapacity??7000),util=Number(v.lineUtilisation??82),maintenance=Number(v.maintenanceHours??5),liquid=Number(v.liquidShare??70);
-  const processed=Math.min(inputMilk,capacity),capacityGap=Math.max(0,inputMilk-capacity);
-  const utilisationFit=100-Math.abs(util-82)*.45-Math.max(0,util-88)*.65;
-  const maintenanceFit=100-Math.max(0,4-maintenance)*5-Math.max(0,maintenance-8)*2;
-  const processYield=clamp(96-Math.abs(util-82)*.08-Math.max(0,4-maintenance)*.28,82,98);
-  const processLoss=Math.round(processed*(100-processYield)/100);
-  rejected=capacityGap;spoiled=processLoss;delivered=Math.max(0,processed-processLoss);
-  chain.yield=clamp(chain.yield+(processYield-92)*.45);
-  chain.reliability=clamp(chain.reliability+(maintenanceFit-80)*.15+(utilisationFit-80)*.12);
-  chain.quality=clamp(chain.quality+(maintenance>=3?2:-5));
-  chain.marketFit=clamp(chain.marketFit+5-Math.abs(liquid-70)*.32);
-  chain.liquidShare=liquid;
-  chain.capitalFit=clamp(chain.capitalFit+5-Math.abs(util-82)*.25-Math.max(0,capacity-inputMilk)*.0008);
-  chain.milkVolume=delivered;volumeAfter=delivered;
-  profit=Math.round(processed*3.25-maintenance*650-Math.abs(util-82)*180-capacity*.3-5000);
-  reason=['Plant capacity '+capacity.toLocaleString('en-IN')+' L','Line utilisation '+util+'%','Maintenance '+maintenance+' h','Liquid milk mix '+liquid+'%'];
+  const products=[{key:'liquidMilk',margin:2.8,yield:.99},{key:'dahi',margin:3.8,yield:.975},{key:'paneer',margin:5.1,yield:.94}];
+  const planned=products.reduce((sum,p)=>sum+Math.max(0,Number(v[p.key]||0)),0);
+  const processCapacity=6500,processInput=Math.min(inputMilk,planned,processCapacity);
+  const overflow=Math.max(0,planned-Math.min(inputMilk,processCapacity));
+  rejected=Math.max(0,inputMilk-processCapacity);
+  const ratio=planned?Math.min(1,processInput/planned):0;
+  let output=0,contribution=0;
+  products.forEach(p=>{const amount=Math.max(0,Number(v[p.key]||0))*ratio;output+=amount*p.yield;contribution+=amount*p.margin;selectedInputs.push(p.key+' scheduled '+Math.round(amount).toLocaleString('en-IN')+' L')});
+  const maintenance=Number(v.maintenanceMinutes||0),cip=Number(v.cipMinutes||0),changes=Number(v.changeovers||0);
+  const schedulePenalty=Math.max(0,60-maintenance)*.00045+Math.max(0,60-cip)*.0006+Math.max(0,changes-3)*.012;
+  spoiled=Math.round(processInput-output+Math.min(inputMilk,overflow)*.025);
+  delivered=Math.max(0,Math.round(output*(1-schedulePenalty)));
+  chain.yield=clamp(processInput?delivered/processInput*100:0);
+  chain.quality=clamp(chain.quality+(cip>=60?3:-7)+(maintenance>=45?2:-4));
+  chain.reliability=clamp(chain.reliability+(maintenance-45)*.12+(cip-60)*.1-changes*1.5);
+  chain.marketFit=clamp(chain.marketFit+8-Math.abs((Number(v.paneer)||0)/Math.max(1,planned)*100-15)*.22);
+  chain.capitalFit=clamp(chain.capitalFit+6-Math.abs(planned-inputMilk)*.012-changes*1.2);
+  chain.waste=clamp(chain.waste+(overflow/Math.max(1,inputMilk))*15+schedulePenalty*100);
+  chain.milkVolume=delivered;
+  profit=Math.round(contribution-maintenance*18-cip*14-changes*850-5000+profit);
+  selectedInputs.push('Total schedule '+planned.toLocaleString('en-IN')+' L against '+inputMilk.toLocaleString('en-IN')+' L available','Maintenance '+maintenance+' min · CIP '+cip+' min · changeovers '+changes,'Unused / overbooked allocation '+Math.round(Math.abs(inputMilk-planned)).toLocaleString('en-IN')+' L');
  }
  if(state.round===5){
-  const forecast=Number(v.demandForecast??6500),fefo=Number(v.fefoDiscipline??90),coldCoverage=Number(v.coldCoverage??90),buffer=Number(v.inventoryBuffer??8),premium=Number(v.retailPremium??3);
-  const priceDemandFactor=clamp(1-Math.max(0,premium-3)*.018,.78,1.05);
-  const realisedDemand=Math.round(forecast*priceDemandFactor);
-  delivered=Math.min(inputMilk,realisedDemand);
-  const unmet=Math.max(0,realisedDemand-delivered),excess=Math.max(0,inputMilk-delivered);
-  spoiled=Math.round(excess*(1-(fefo/100)*.72)+excess*Math.max(0,buffer-10)*.006);
-  const coldLoss=clamp((100-coldCoverage)*.035,0,8);
-  chain.service=clamp((realisedDemand?delivered/realisedDemand*100:100)-unmet/Math.max(1,realisedDemand)*8);
-  chain.cold=clamp(chain.cold+(coldCoverage-85)*.18-coldLoss);
-  chain.waste=clamp(chain.waste+(excess/Math.max(1,inputMilk))*100*.5+(100-fefo)*.035+Math.max(0,buffer-10)*.18,0,50);
-  chain.marketFit=clamp(chain.marketFit+12-Math.abs(forecast-inputMilk)*.012-Math.abs(premium-3)*1.5-Math.max(0,buffer-12)*.4);
-  chain.riskFit=clamp(chain.riskFit+(fefo-75)*.08+(coldCoverage-80)*.08-Math.max(0,buffer-15)*.3);
-  chain.milkVolume=delivered;volumeAfter=delivered;chain.totalDelivered=delivered;
-  profit=Math.round(delivered*(7+premium)-spoiled*4-coldCoverage*55-buffer*210-9000);
-  reason=['Demand forecast '+forecast.toLocaleString('en-IN')+' L','FEFO compliance '+fefo+'%','Cold-chain coverage '+coldCoverage+'%','Inventory buffer '+buffer+'%','Retail premium ₹'+premium+'/L'];
+  const channels=[{key:'kirana',demand:2200,margin:8.2},{key:'modernTrade',demand:1800,margin:7.2},{key:'institutions',demand:1400,margin:6.2},{key:'ruralRetail',demand:900,margin:7.0}];
+  const premium=Number(v.retailPremium??3),priceFactor=clamp(1-Math.max(0,premium-3)*.018,.76,1.05);
+  const fefo=Number(v.fefoCompliance??90),cold=Number(v.coldChainCoverage??90),buffer=Number(v.inventoryBuffer??8);
+  let totalAllocated=0,fulfilled=0,revenue=0,unsold=0,shortage=0;
+  channels.forEach(c=>{
+   const planned=Math.max(0,Number(v[c.key+'Allocation']||0)),demand=c.demand*priceFactor,served=Math.min(planned,demand);
+   totalAllocated+=planned;fulfilled+=served;unsold+=Math.max(0,planned-served);shortage+=Math.max(0,demand-served);
+   revenue+=served*(c.margin+premium);selectedInputs.push(c.key+' allocation '+planned.toLocaleString('en-IN')+' L against demand '+Math.round(demand).toLocaleString('en-IN')+' L');
+  });
+  const allocationExcess=Math.max(0,totalAllocated-inputMilk);
+  rejected=allocationExcess;spoiled=Math.round(unsold*(1-fefo/100*.75)+unsold*Math.max(0,buffer-10)*.006);
+  delivered=Math.max(0,Math.round(fulfilled));
+  chain.service=clamp(fulfilled/Math.max(1,channels.reduce((sum,c)=>sum+c.demand*priceFactor,0))*100);
+  chain.cold=clamp(chain.cold+(cold-85)*.18);
+  chain.waste=clamp(chain.waste+(unsold/Math.max(1,inputMilk))*100*.7+(100-fefo)*.025+Math.max(0,buffer-10)*.2,0,50);
+  chain.marketFit=clamp(chain.marketFit+10-Math.abs(totalAllocated-inputMilk)*.009-Math.abs(premium-3)*1.5);
+  chain.riskFit=clamp(chain.riskFit+(fefo-80)*.08+(cold-80)*.08-Math.max(0,buffer-15)*.3);
+  chain.milkVolume=delivered;chain.totalDelivered=delivered;
+  profit=Math.round(revenue-spoiled*3-cold*48-buffer*180-7000+profit);
+  selectedInputs.push('Total channel allocation '+totalAllocated.toLocaleString('en-IN')+' L','Demand fulfilled '+delivered.toLocaleString('en-IN')+' L','Unsold / expiry exposure '+spoiled.toLocaleString('en-IN')+' L');
  }
- if(effects.cash)profit+=effects.cash;
- if(state.round===1){chain.totalCollected=collected;chain.totalRejected=rejected+Number(chain.totalRejected||0)}
- else{chain.totalRejected=Number(chain.totalRejected||0)+rejected}
- chain.totalSpoiled=Number(chain.totalSpoiled||0)+spoiled;
  onTime=Math.round(delivered*chain.service/100);
+ if(state.round===1){chain.totalRejected=rejected}else chain.totalRejected=Number(chain.totalRejected||0)+rejected;
+ chain.totalSpoiled=Number(chain.totalSpoiled||0)+spoiled;
  state.cash=Math.max(0,state.cash+profit);
  const prediction={volume:state.prediction.volume===''?null:Number(state.prediction.volume),cash:state.prediction.cash===''?null:Number(state.prediction.cash)};
  const final=calculateFinalPerformance();
- return{round:state.round,collected,delivered,rejected,spoiled,onTime,profit,event:state.event?.title||'Normal operations',concept:round.concept,selectedInputs:reason,inputs:{...v},rationale:state.rationale||'',prediction,lesson:round.lesson,opsScore:final.opsScore,strategyScore:final.strategyScore,cpi:final.cpi,metrics:{quality:chain.quality,cold:chain.cold,service:chain.service,yield:chain.yield,reliability:chain.reliability,waste:chain.waste,capitalFit:chain.capitalFit,marketFit:chain.marketFit,riskFit:chain.riskFit},chain:{...chain}};
+ return{round:state.round,collected,delivered,rejected,held,spoiled,onTime,profit,event:state.event?.title||'Normal operations',concept:round.concept,selectedInputs,inputs:{...v},rationale:state.rationale||'',prediction,lesson:round.lesson,opsScore:final.opsScore,strategyScore:final.strategyScore,cpi:final.cpi,metrics:{quality:chain.quality,cold:chain.cold,service:chain.service,yield:chain.yield,reliability:chain.reliability,waste:chain.waste,capitalFit:chain.capitalFit,marketFit:chain.marketFit,riskFit:chain.riskFit},chain:{...chain}};
 }
 async function submitDecision(){
  if(state.submitted){toast('Your operating plan is already committed for this stage.');return}
