@@ -485,7 +485,7 @@ async function showFinalResults(){
 }
 async function createLiveRoom(){
  if(!liveReady()){toast('Configure Supabase URL and publishable key in app.js first.');return}
- const code=(document.getElementById('adminCode').value||'PRAV-OPS').trim().toUpperCase();
+ const code=(document.getElementById('adminCode').value||'IRMA-RM-01').trim().toUpperCase();
  const {data,error}=await db.from('game_sessions').insert({code,round:1,status:'live',event:pickEvent(),settings:{competition:'Milk Route',version:'4.0',model:'Indian dairy operations 60 strategy 40 simulation',startingMilkLitres:6000,startingCapital:INITIAL_CASH}}).select().single();
  if(error){toast('Could not create room: '+error.message);return}
  state.sessionId=data.id;state.sessionCode=code;state.round=1;state.event=data.event;state.role='admin';subscribeLive();renderEvent();render();toast('LIVE ROOM '+code+' CREATED');document.getElementById('adminRoomCode').textContent=code;go('admin')
