@@ -2,7 +2,7 @@
 const CONFIG={SUPABASE_URL:'https://orhcsrynrzorrnlupbih.supabase.co',SUPABASE_KEY:'sb_publishable_u3XeeyIL0d9kds658HTg_g_R6syc4AH'};
 const isLive=()=>CONFIG.SUPABASE_URL.startsWith('https://')&&!CONFIG.SUPABASE_URL.includes('YOUR_')&&CONFIG.SUPABASE_KEY&&!CONFIG.SUPABASE_KEY.includes('YOUR_')&&window.supabase;
 const INITIAL_CASH=500000;
-const state={round:1,team:'DAIRY TITANS',members:'4 operators',cash:INITIAL_CASH,trust:76,rank:'—',submitted:false,event:null,ledger:[],choices:{},chain:null,sessionId:null,teamId:null,sessionCode:'',role:'player',finalCpi:0};
+const state={round:1,team:'DAIRY TITANS',members:'4 operators',cash:INITIAL_CASH,trust:76,rank:'—',submitted:false,event:null,ledger:[],choices:{},chain:null,lastRoundRecord:null,sessionId:null,teamId:null,sessionCode:'',role:'player',finalCpi:0};
 let db=null,sessionChannel=null,teamsChannel=null,leaderboardRefreshTimer=null;
 function initialChain(){return{milkVolume:6000,quality:92,cold:90,service:92,yield:96,reliability:91,waste:3,totalCollected:0,totalDelivered:0,totalRejected:0,totalSpoiled:0}}
 const rounds=[
@@ -48,7 +48,7 @@ const rounds=[
 {id:'fill',title:'Wait until the tanker is completely full',description:'Prioritise load factor, even when an early collection centre has already completed its pour.',effects:{cash:1400,service:-6,cold:-7},tradeoff:'Improves apparent utilisation but increases waiting and temperature exposure.'},
 {id:'live',title:'Use live dispatch and route exception control',description:'Track collection completion and re-sequence pickups when delay, road closure or volume changes occur.',effects:{cash:-3500,service:9,reliability:6,cold:2},tradeoff:'Requires information and dispatcher capability, but improves recovery from disruptions.'}]}
 ]},
-{eyebrow:'STAGE 04 · DAIRY PLANT OPERATIONS',title:'Turn raw milk into saleable product.',brief:'The milk reaches the union plant. The dock must receive and test the tanker, production must be scheduled against demand, and the plant must protect process safety while managing throughput, yield, changeovers and maintenance.',concept:'PROCESS CAPACITY, PRODUCTION PLANNING & MAINTENANCE',learningTitle:'The plant is a system of linked capacity constraints.',learning:'A dairy plant receives and tests raw milk before processing. Production planning balances liquid milk and value-added products, line capacity, changeover time, utilities, maintenance, cleaning and dispatch commitments. Pasteurisation is a validated food-safety control, not a discretionary cost-saving lever.',tags:['Receiving dock and acceptance','Bottleneck and line utilisation','Production sequencing','Preventive maintenance','Validated pasteurisation'],lesson:'High utilisation is not automatically high performance. A plant needs planned maintenance, safe process controls, realistic capacity buffers and a product mix aligned with market demand. In this simulation, validated pasteurisation is mandatory in every option.',reflection:'How should a plant balance line utilisation, changeover losses and a maintenance buffer?',decisions:[
+{eyebrow:'STAGE 04 · DAIRY PLANT OPERATIONS',title:'Turn raw milk into saleable product.',brief:'The milk reaches the union plant. The dock must receive and test the tanker, production must be scheduled against demand, and the plant must protect process safety while managing throughput, yield, changeovers and maintenance.',concept:'PROCESS CAPACITY, PRODUCTION PLANNING & MAINTENANCE',learningTitle:'The plant is a system of linked capacity constraints.',learning:'A dairy plant receives and tests raw milk before processing. Production planning balances liquid milk and value-added products, line capacity, changeover time, utilities, maintenance, cleaning and dispatch commitments. Pasteurisation is a validated food-safety control, not a discretionary cost-saving lever. An illustrative HTST condition is at least 72°C for 15 seconds, followed by immediate cooling to 4°C or less, or another validated equivalent.',tags:['Receiving dock and acceptance','Bottleneck and line utilisation','Production sequencing','Preventive maintenance','Validated pasteurisation'],lesson:'High utilisation is not automatically high performance. A plant needs planned maintenance, safe process controls, realistic capacity buffers and a product mix aligned with market demand. In this simulation, validated pasteurisation is mandatory in every option.',reflection:'How should a plant balance line utilisation, changeover losses and a maintenance buffer?',decisions:[
 {key:'mix',title:'01 · What product portfolio will you schedule?',question:'Allocate the day-shift milk volume across the portfolio.',options:[
 {id:'balanced',title:'Balanced liquid and value-added portfolio',description:'Protect core liquid milk commitments while allocating planned volume to dahi, paneer or other products.',effects:{cash:-3500,yield:6,service:2,reliability:2},tradeoff:'Balances demand coverage and value addition, with more planning complexity.'},
 {id:'liquid',title:'Maximise liquid milk throughput',description:'Prioritise the high-volume liquid milk line and keep the product mix simple.',effects:{cash:1200,yield:-1,service:5},tradeoff:'Supports immediate retail demand and fewer changeovers, but limits value addition.'},
@@ -109,9 +109,9 @@ async function joinLiveRoom(){
  if(existing.data){
   state.teamId=existing.data.id;state.cash=Number(existing.data.cash);state.trust=Number(existing.data.trust);
   const saved=existing.data.decisions||{};state.submitted=Boolean(saved[String(state.round)]?.submitted);
-  state.ledger=Array.isArray(saved.ledger)?saved.ledger:[];state.chain=saved.chain||initialChain();state.choices=saved[String(state.round)]?.choices||{};
+  state.ledger=Array.isArray(saved.ledger)?saved.ledger:[];state.chain=saved.chain||initialChain();state.choices=saved[String(state.round)]?.choices||{};state.lastRoundRecord=saved[String(state.round)]||null;
  }else{
-  state.cash=INITIAL_CASH;state.trust=76;state.ledger=[];state.chain=initialChain();state.submitted=false;
+  state.cash=INITIAL_CASH;state.trust=76;state.ledger=[];state.chain=initialChain();state.submitted=false;state.lastRoundRecord=null;
   const ins=await db.from('teams').insert({session_id:data.id,name:state.team,members:state.members,cash:INITIAL_CASH,trust:76,decisions:{ledger:[],chain:state.chain}}).select().single();
   if(ins.error){toast('Could not register team: '+ins.error.message);return false}state.teamId=ins.data.id;
  }
@@ -129,7 +129,7 @@ function handleSession(row){
  if(!row)return;
  const previous=state.round;state.round=row.round;state.event=row.event;
  if(previous!==state.round){
-  state.submitted=false;state.choices={};
+  state.submitted=false;state.choices={};state.lastRoundRecord=null;
   const lock=document.getElementById('lockBtn'),next=document.getElementById('nextRoundBtn');
   if(lock)lock.style.display='block';if(next)next.style.display='none';
   const debrief=document.getElementById('roundDebrief');if(debrief)debrief.style.display='none';
@@ -152,7 +152,7 @@ async function startGame(){
  state.round=1;state.cash=INITIAL_CASH;state.trust=76;state.ledger=[];state.submitted=false;state.event=null;state.choices={};state.chain=initialChain();
  if(liveReady()){if(!(await joinLiveRoom()))return}else{state.team=(document.getElementById('teamName').value||'DAIRY TITANS').toUpperCase();state.members=document.getElementById('members').value||'4 operators';setTimeout(autoDisruption,450)}
  document.getElementById('teamDisplay').textContent=state.team;document.getElementById('memberDisplay').textContent=state.members;
- go('game');renderEvent();render();renderRoundControls();startTimer();
+ go('game');renderEvent();render();renderRoundControls();if(state.submitted&&state.lastRoundRecord)renderRoundDebrief(state.lastRoundRecord);startTimer();
  toast(liveReady()?'Connected to the live dairy supply chain.':'Demo mode. Decisions are stored locally for this session.');
 }
 function tab(name,button){document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));const target=document.querySelector('#tab-'+name);if(target)target.classList.add('active');document.querySelectorAll('.nav').forEach(x=>x.classList.remove('active'));if(button)button.classList.add('active')}
@@ -198,7 +198,7 @@ function showLiveWaiting(){const lock=document.getElementById('lockBtn'),next=do
 function renderRoundDebrief(row){
  const host=document.getElementById('roundDebrief');if(!host)return;
  const r=rounds[row.round-1];host.style.display='block';
- host.innerHTML='<div class="debrief-heading"><span>STAGE '+String(row.round).padStart(2,'0')+' · LEARNING DEBRIEF</span><h3>What happened to your milk?</h3></div><div class="debrief-stats"><div><small>COLLECTED</small><b>'+Number(row.collected).toLocaleString('en-IN')+' L</b></div><div><small>DELIVERED</small><b>'+Number(row.delivered).toLocaleString('en-IN')+' L</b></div><div><small>REJECTED</small><b>'+Number(row.rejected).toLocaleString('en-IN')+' L</b></div><div><small>ON-TIME SERVICE</small><b>'+Number(row.onTime).toLocaleString('en-IN')+' L</b></div><div><small>OPERATING RESULT</small><b>₹'+Math.round(row.profit).toLocaleString('en-IN')+'</b></div></div><div class="debrief-lesson"><b>OPERATIONS LESSON</b><p>'+r.lesson+'</p></div><div class="debrief-lesson"><b>YOUR DECISIONS</b><p>'+row.selectedOptions.map(x=>x.title).join(' · ')+'</p></div><div class="debrief-lesson"><b>DISCUSSION QUESTION</b><p>'+r.reflection+'</p></div>';
+ host.innerHTML='<div class="debrief-heading"><span>STAGE '+String(row.round).padStart(2,'0')+' · LEARNING DEBRIEF</span><h3>What happened to your milk?</h3></div><div class="debrief-stats"><div><small>INPUT VOLUME</small><b>'+Number(row.collected).toLocaleString('en-IN')+' L</b></div><div><small>DELIVERED</small><b>'+Number(row.delivered).toLocaleString('en-IN')+' L</b></div><div><small>REJECTED</small><b>'+Number(row.rejected).toLocaleString('en-IN')+' L</b></div><div><small>ON-TIME SERVICE</small><b>'+Number(row.onTime).toLocaleString('en-IN')+' L</b></div><div><small>OPERATING RESULT</small><b>₹'+Math.round(row.profit).toLocaleString('en-IN')+'</b></div></div><div class="debrief-lesson"><b>OPERATIONS LESSON</b><p>'+r.lesson+'</p></div><div class="debrief-lesson"><b>YOUR DECISIONS</b><p>'+row.selectedOptions.map(x=>x.title).join(' · ')+'</p></div><div class="debrief-lesson"><b>DISCUSSION QUESTION</b><p>'+r.reflection+'</p></div>';
 }
 function calculateDecision(){
  const round=rounds[state.round-1];const totals={cash:0,trust:0,quality:0,cold:0,service:0,yield:0,reliability:0,volume:0,waste:0};
@@ -226,7 +226,7 @@ function calculateDecision(){
  const delivered=Math.round(processed*chain.yield/100);
  chain.milkVolume=delivered;
  const onTime=Math.round(delivered*chain.service/100);
- const operatingContribution=delivered*2.2-8500;
+ const operatingContribution=onTime*2.2-8500;
  const profit=Math.round(operatingContribution+totals.cash);
  state.cash=Math.max(0,state.cash+profit);
  if(state.round===1)chain.totalCollected=collected;if(state.round===5)chain.totalDelivered=delivered;chain.totalRejected+=rejected;chain.totalSpoiled+=spoiled;
@@ -235,7 +235,7 @@ function calculateDecision(){
 async function submitDecision(){
  if(state.submitted){toast('Your operating plan is already committed for this stage.');return}
  const rollback={cash:state.cash,trust:state.trust,chain:JSON.parse(JSON.stringify(state.chain)),ledger:state.ledger.slice()};
- const row=calculateDecision();state.ledger.push(row);state.submitted=true;
+ const row=calculateDecision();state.ledger.push(row);state.submitted=true;state.lastRoundRecord=row;
  const score=calculateFinalPerformance().cpi;
  render();renderRoundDebrief(row);clearInterval(window.tick);
  if(liveReady()&&state.teamId){
@@ -254,7 +254,7 @@ async function nextRound(){
  if(liveReady()){if(state.role!=='admin'){toast('The organiser controls the shared stage. Wait for the next stage.');return}return advanceLiveRound()}
  if(!state.submitted){toast('Commit your operating plan before proceeding.');return}
  if(state.round>=5){showFinalResults();return}
- state.round++;state.submitted=false;state.choices={};state.event=pickEvent();document.getElementById('lockBtn').style.display='block';document.getElementById('nextRoundBtn').style.display='none';
+ state.round++;state.submitted=false;state.choices={};state.lastRoundRecord=null;state.event=pickEvent();document.getElementById('lockBtn').style.display='block';document.getElementById('nextRoundBtn').style.display='none';
  const debrief=document.getElementById('roundDebrief');if(debrief)debrief.style.display='none';
  renderEvent();render();renderRoundControls();startTimer();toast('Stage '+String(state.round).padStart(2,'0')+' opened.');
 }
