@@ -195,7 +195,7 @@ document.addEventListener('input',e=>{
  const key=e.target?.dataset?.planKey;
  if(key&&!state.submitted){
   const spec=roundPlanInputs[state.round-1]?.find(x=>x.key===key);if(!spec)return;
-  let value=Number(e.target.value);if(!Number.isFinite(value))return;value=clamp(value,spec.min,spec.max);state.choices[key]=value;
+  if(e.target.value==='')return;let value=Number(e.target.value);if(!Number.isFinite(value))return;value=clamp(value,spec.min,spec.max);state.choices[key]=value;
   const range=document.querySelector('input[type="range"][data-plan-key="'+key+'"]'),numeric=document.querySelector('input[type="number"][data-plan-key="'+key+'"]');
   if(range)range.value=String(value);if(numeric)numeric.value=String(value);
   const out=document.getElementById(key+'Value');if(out)out.textContent=formatPlanValue(spec,value);
@@ -375,7 +375,7 @@ async function submitDecision(){
   const saved=await getTeamDecisions();
   const decisions={...saved,[String(state.round)]:{...row,submitted:true,inputs:{...state.choices},choices:{...state.choices},rationale:state.rationale,prediction:state.prediction},ledger:state.ledger,chain:state.chain};
   const {error}=await db.from('teams').update({cash:state.cash,trust:state.trust,score,decisions}).eq('id',state.teamId);
-  if(error){state.cash=rollback.cash;state.trust=rollback.trust;state.chain=rollback.chain;state.ledger=rollback.ledger;state.submitted=false;render();renderRoundControls();toast('Could not save operating plan: '+error.message);return}
+  if(error){state.cash=rollback.cash;state.trust=rollback.trust;state.chain=rollback.chain;state.ledger=rollback.ledger;state.submitted=false;state.lastRoundRecord=null;render();renderRoundControls();toast('Could not save operating plan: '+error.message);return}
   showLiveWaiting();await refreshLeaderboard();
  }else{
   const lock=document.getElementById('lockBtn'),next=document.getElementById('nextRoundBtn');if(lock)lock.style.display='none';if(next)next.style.display='block';
