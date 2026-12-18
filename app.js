@@ -144,13 +144,13 @@ async function joinLiveRoom(){
  if(existing.data){
   state.teamId=existing.data.id;state.cash=Number(existing.data.cash);state.trust=Number(existing.data.trust);
   const saved=existing.data.decisions||{};state.submitted=Boolean(saved[String(state.round)]?.submitted);
-  state.ledger=Array.isArray(saved.ledger)?saved.ledger:[];state.chain=saved.chain||initialChain();state.choices=saved[String(state.round)]?.choices||{};state.lastRoundRecord=saved[String(state.round)]||null;
+  state.ledger=Array.isArray(saved.ledger)?saved.ledger:[];state.chain=saved.chain||initialChain();state.choices=saved[String(state.round)]?.inputs||{};state.rationale=saved[String(state.round)]?.rationale||'';state.prediction=saved[String(state.round)]?.prediction||{volume:'',cash:''};state.lastRoundRecord=saved[String(state.round)]||null;
  }else{
   state.cash=INITIAL_CASH;state.trust=76;state.ledger=[];state.chain=initialChain();state.submitted=false;state.lastRoundRecord=null;state.rationale='';state.prediction={volume:'',cash:''};
   const ins=await db.from('teams').insert({session_id:data.id,name:state.team,members:state.members,cash:INITIAL_CASH,trust:76,decisions:{ledger:[],chain:state.chain}}).select().single();
   if(ins.error){toast('Could not register team: '+ins.error.message);return false}state.teamId=ins.data.id;
  }
- state.choices={};subscribeLive();return true;
+ subscribeLive();return true;
 }
 function subscribeLive(){
  if(!liveReady()||!state.sessionId)return;
@@ -164,7 +164,7 @@ function handleSession(row){
  if(!row)return;
  const previous=state.round;state.round=row.round;state.event=row.event;
  if(previous!==state.round){
-  state.submitted=false;state.choices={};state.lastRoundRecord=null;
+  state.submitted=false;state.choices={};state.rationale='';state.prediction={volume:'',cash:''};state.lastRoundRecord=null;
   const lock=document.getElementById('lockBtn'),next=document.getElementById('nextRoundBtn');
   if(lock)lock.style.display='block';if(next)next.style.display='none';
   const debrief=document.getElementById('roundDebrief');if(debrief)debrief.style.display='none';
@@ -243,8 +243,12 @@ function renderEvent(){
 function showLiveWaiting(){const lock=document.getElementById('lockBtn'),next=document.getElementById('nextRoundBtn');if(lock)lock.style.display='none';if(next)next.style.display='none';toast('Operating plan committed. Waiting for the organiser to open the next stage.')}
 function renderRoundDebrief(row){
  const host=document.getElementById('roundDebrief');if(!host)return;
- const r=rounds[row.round-1];host.style.display='block';
- host.innerHTML='<div class="debrief-heading"><span>STAGE '+String(row.round).padStart(2,'0')+' · LEARNING DEBRIEF</span><h3>What happened to your milk?</h3></div><div class="debrief-stats"><div><small>INPUT VOLUME</small><b>'+Number(row.collected).toLocaleString('en-IN')+' L</b></div><div><small>DELIVERED</small><b>'+Number(row.delivered).toLocaleString('en-IN')+' L</b></div><div><small>REJECTED</small><b>'+Number(row.rejected).toLocaleString('en-IN')+' L</b></div><div><small>ON-TIME SERVICE</small><b>'+Number(row.onTime).toLocaleString('en-IN')+' L</b></div><div><small>OPERATING RESULT</small><b>₹'+Math.round(row.profit).toLocaleString('en-IN')+'</b></div></div><div class="debrief-lesson"><b>OPERATIONS LESSON</b><p>'+r.lesson+'</p></div><div class="debrief-lesson"><b>YOUR DECISIONS</b><p>'+row.selectedOptions.map(x=>x.title).join(' · ')+'</p></div><div class="debrief-lesson"><b>DISCUSSION QUESTION</b><p>'+r.reflection+'</p></div>';
+ const r=rounds[row.round-1],pred=row.prediction||{};
+ host.style.display='block';
+ const predictedVolume=pred.volume==null||pred.volume===''?'Not entered':Number(pred.volume).toLocaleString('en-IN')+' L';
+ const predictedCash=pred.cash==null||pred.cash===''?'Not entered':'₹'+Number(pred.cash).toLocaleString('en-IN');
+ const actualForecast='Predicted output: '+predictedVolume+' · Actual output: '+Number(row.delivered).toLocaleString('en-IN')+' L. Predicted cash impact: '+predictedCash+' · Actual: ₹'+Math.round(row.profit).toLocaleString('en-IN')+'.';
+ host.innerHTML='<div class="debrief-heading"><span>STAGE '+String(row.round).padStart(2,'0')+' · LEARNING DEBRIEF</span><h3>What happened to your milk?</h3></div><div class="debrief-stats"><div><small>INPUT VOLUME</small><b>'+Number(row.collected).toLocaleString('en-IN')+' L</b></div><div><small>DELIVERED</small><b>'+Number(row.delivered).toLocaleString('en-IN')+' L</b></div><div><small>REJECTED / LOST</small><b>'+Number(row.rejected+row.spoiled).toLocaleString('en-IN')+' L</b></div><div><small>ON-TIME SERVICE</small><b>'+Number(row.onTime).toLocaleString('en-IN')+' L</b></div><div><small>OPERATING RESULT</small><b>₹'+Math.round(row.profit).toLocaleString('en-IN')+'</b></div></div><div class="debrief-lesson"><b>YOUR FORECAST VS OUTCOME</b><p>'+actualForecast+'</p></div><div class="debrief-lesson"><b>YOUR OPERATING LEVERS</b><p>'+escapeHtml((row.selectedInputs||[]).join(' · '))+'</p></div><div class="debrief-lesson"><b>YOUR OPERATING LOGIC</b><p>'+escapeHtml(row.rationale||'No rationale recorded.')+'</p></div><div class="debrief-lesson"><b>OPERATIONS LESSON</b><p>'+r.lesson+'</p></div><div class="debrief-lesson"><b>DISCUSSION QUESTION</b><p>'+r.reflection+'</p></div>';
 }
 function calculateDecision(){
  const round=rounds[state.round-1],v=state.choices,chain=state.chain||initialChain();
@@ -357,19 +361,25 @@ function calculateDecision(){
 }
 async function submitDecision(){
  if(state.submitted){toast('Your operating plan is already committed for this stage.');return}
+ const rationale=(document.getElementById('teamRationale')?.value||'').trim();
+ const forecastVolume=document.getElementById('predictedOutput')?.value??'';
+ const forecastCash=document.getElementById('predictedCash')?.value??'';
+ if(rationale.length<25){toast('Add a short team rationale of at least 25 characters before committing.');return}
+ if(forecastVolume===''||forecastCash===''){toast('Enter your predicted output and cash impact before committing.');return}
+ state.rationale=rationale;state.prediction={volume:forecastVolume,cash:forecastCash};
  const rollback={cash:state.cash,trust:state.trust,chain:JSON.parse(JSON.stringify(state.chain)),ledger:state.ledger.slice()};
  const row=calculateDecision();state.ledger.push(row);state.submitted=true;state.lastRoundRecord=row;
  const score=calculateFinalPerformance().cpi;
  render();renderRoundDebrief(row);clearInterval(window.tick);
  if(liveReady()&&state.teamId){
   const saved=await getTeamDecisions();
-  const decisions={...saved,[String(state.round)]:{...row,submitted:true,choices:{...state.choices}},ledger:state.ledger,chain:state.chain};
+  const decisions={...saved,[String(state.round)]:{...row,submitted:true,inputs:{...state.choices},choices:{...state.choices},rationale:state.rationale,prediction:state.prediction},ledger:state.ledger,chain:state.chain};
   const {error}=await db.from('teams').update({cash:state.cash,trust:state.trust,score,decisions}).eq('id',state.teamId);
-  if(error){state.cash=rollback.cash;state.trust=rollback.trust;state.chain=rollback.chain;state.ledger=rollback.ledger;state.submitted=false;render();toast('Could not save operating plan: '+error.message);return}
+  if(error){state.cash=rollback.cash;state.trust=rollback.trust;state.chain=rollback.chain;state.ledger=rollback.ledger;state.submitted=false;render();renderRoundControls();toast('Could not save operating plan: '+error.message);return}
   showLiveWaiting();await refreshLeaderboard();
  }else{
   const lock=document.getElementById('lockBtn'),next=document.getElementById('nextRoundBtn');if(lock)lock.style.display='none';if(next)next.style.display='block';
-  toast('Stage '+state.round+' complete. Review the operational debrief below.');
+  toast('Stage '+state.round+' complete. Review your forecast accuracy and learning debrief.');
  }
 }
 async function getTeamDecisions(){if(!liveReady()||!state.teamId)return{};const {data}=await db.from('teams').select('decisions').eq('id',state.teamId).single();return data?.decisions||{}}
@@ -402,26 +412,35 @@ function render(){
 function startTimer(){let s=300;clearInterval(window.tick);const timer=document.getElementById('timer');if(timer)timer.textContent='05:00';window.tick=setInterval(()=>{s--;if(timer)timer.textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(s<=0){clearInterval(window.tick);if(!state.submitted)submitDecision()}},1000)}
 function calculateFinalPerformance(chainArg,cashArg,trustArg){
  const chain=chainArg||state.chain||initialChain(),cash=cashArg==null?state.cash:cashArg,trust=trustArg==null?state.trust:trustArg;
- const operational=Math.round((chain.cold+chain.reliability+chain.yield+(100-chain.waste))/4);
- const financial=clamp(Math.round(70+(cash-INITIAL_CASH)/7500));
- const service=clamp(Math.round(chain.service));
- const quality=clamp(Math.round(chain.quality));
- const farmer=clamp(Math.round(trust));
- const resilience=clamp(Math.round(chain.cold*.35+chain.reliability*.35+(100-chain.waste)*.30));
- const metrics=[['Operational Efficiency',operational,25],['Financial Performance',financial,20],['Service Level',service,20],['Milk Quality',quality,15],['Farmer Satisfaction',farmer,10],['Resilience',resilience,10]];
- const cpi=Math.round(metrics.reduce((sum,m)=>sum+m[1]*m[2]/100,0));
- return{metrics,cpi,totalDelivered:chain.totalDelivered||0,totalCollected:chain.totalCollected||0,totalRejected:chain.totalRejected||0,totalSpoiled:chain.totalSpoiled||0,farmer,chain:{...chain}};
+ const operationalMetrics=[
+  ['Milk quality & acceptance',clamp(Math.round(chain.quality)),12,'operations'],
+  ['Cold-chain integrity',clamp(Math.round(chain.cold)),12,'operations'],
+  ['On-time service',clamp(Math.round(chain.service)),12,'operations'],
+  ['Processing yield & waste',clamp(Math.round(chain.yield*.7+(100-chain.waste)*.3)),12,'operations'],
+  ['Asset and network reliability',clamp(Math.round(chain.reliability)),12,'operations']
+ ];
+ const financial=clamp(Math.round(70+(cash-INITIAL_CASH)/25000));
+ const strategicMetrics=[
+  ['Producer and channel value',clamp(Math.round(trust)),10,'strategy'],
+  ['Unit economics',financial,10,'strategy'],
+  ['Capacity and capital alignment',clamp(Math.round(chain.capitalFit)),8,'strategy'],
+  ['Market and product fit',clamp(Math.round(chain.marketFit)),7,'strategy'],
+  ['Risk and resilience',clamp(Math.round(chain.riskFit*.65+chain.reliability*.2+chain.cold*.15)),5,'strategy']
+ ];
+ const metrics=[...operationalMetrics,...strategicMetrics];
+ const operationsPoints=operationalMetrics.reduce((sum,m)=>sum+m[1]*m[2],0);
+ const strategyPoints=strategicMetrics.reduce((sum,m)=>sum+m[1]*m[2],0);
+ const opsScore=Math.round(operationsPoints/60),strategyScore=Math.round(strategyPoints/40);
+ const cpi=Math.round(opsScore*.6+strategyScore*.4);
+ return{metrics,cpi,opsScore,strategyScore,totalDelivered:chain.totalDelivered||0,totalCollected:chain.totalCollected||0,totalRejected:chain.totalRejected||0,totalSpoiled:chain.totalSpoiled||0,farmer:trust,chain:{...chain}};
 }
-
-
 function calculateStoredTeamPerformance(team){
  const decisions=team.decisions||{},ledger=Array.isArray(decisions.ledger)?decisions.ledger:[1,2,3,4,5].map(r=>decisions[String(r)]).filter(x=>x&&typeof x.profit==='number');
  const chain=decisions.chain||initialChain();
- if(!chain.totalDelivered){chain.totalDelivered=ledger.reduce((sum,x)=>sum+Number(x.delivered||0),0);chain.totalCollected=ledger.reduce((sum,x)=>sum+Number(x.collected||0),0);chain.totalRejected=ledger.reduce((sum,x)=>sum+Number(x.rejected||0),0);chain.totalSpoiled=ledger.reduce((sum,x)=>sum+Number(x.spoiled||0),0)}
+ if(!chain.totalDelivered){chain.totalDelivered=ledger.reduce((sum,x)=>sum+(Number(x.round)===5?Number(x.delivered||0):0),0);chain.totalCollected=ledger.reduce((sum,x)=>sum+(Number(x.round)===1?Number(x.collected||0):0),0);chain.totalRejected=ledger.reduce((sum,x)=>sum+Number(x.rejected||0),0);chain.totalSpoiled=ledger.reduce((sum,x)=>sum+Number(x.spoiled||0),0)}
  const perf=calculateFinalPerformance(chain,Number(team.cash||INITIAL_CASH),Number(team.trust||76));
- return{ledger,roundsDone:ledger.length,totalProfit:ledger.reduce((sum,x)=>sum+Number(x.profit||0),0),totalCollected:perf.totalCollected,totalDelivered:perf.totalDelivered,totalRejected:perf.totalRejected,metrics:perf.metrics,cpi:perf.cpi,finalCash:Number(team.cash||0),trust:Number(team.trust||0),quality:chain.quality,cold:chain.cold,service:chain.service,waste:chain.waste};
+ return{ledger,roundsDone:ledger.length,totalProfit:ledger.reduce((sum,x)=>sum+Number(x.profit||0),0),totalCollected:perf.totalCollected,totalDelivered:perf.totalDelivered,totalRejected:perf.totalRejected,metrics:perf.metrics,cpi:perf.cpi,opsScore:perf.opsScore,strategyScore:perf.strategyScore,finalCash:Number(team.cash||0),trust:Number(team.trust||0),quality:chain.quality,cold:chain.cold,service:chain.service,waste:chain.waste};
 }
-
 async function renderOrganiserPerformanceDashboard(){
  if(!liveReady()||!state.sessionId){toast('Connect the organiser to a live room first.');return}
  const panel=document.getElementById('organiserPerformanceDashboard');
@@ -459,10 +478,11 @@ async function showFinalResults(){
  set('closureTitle',result.cpi>=85?'You protected the milk journey.':result.cpi>=70?'You balanced the chain under pressure.':'The journey revealed where the system breaks.');
  const metrics=document.getElementById('performanceMetrics');
  if(metrics)metrics.innerHTML=result.metrics.map(m=>'<div class="perf-row"><div class="perf-name">'+m[0]+'</div><div class="perf-bar"><div class="perf-fill" style="width:'+m[1]+'%"></div></div><div class="perf-value">'+m[1]+' <span>/ 100</span></div></div>').join('');
- const debrief=document.getElementById('closureText');if(debrief)debrief.textContent='Across five connected stages, your team managed farmer incentives, milk quality and chilling, route design, plant capacity and market fulfilment. You delivered '+result.totalDelivered.toLocaleString('en-IN')+' litres from '+result.totalCollected.toLocaleString('en-IN')+' litres collected, with '+result.totalSpoiled.toLocaleString('en-IN')+' litres spoiled. The CPI balances operating efficiency, finance, service, quality, farmer trust and resilience.';
+ const split=document.getElementById('scoreSplit');
+ if(split)split.innerHTML='<div class="score-split-item"><span>OPERATIONS · 60%</span><b>'+result.opsScore+'/100</b><div class="perf-bar"><div class="perf-fill" style="width:'+result.opsScore+'%"></div></div></div><div class="score-split-item"><span>STRATEGY · 40%</span><b>'+result.strategyScore+'/100</b><div class="perf-bar"><div class="perf-fill strategy-fill" style="width:'+result.strategyScore+'%"></div></div></div>';
+ const debrief=document.getElementById('closureText');if(debrief)debrief.textContent='Across five connected stages, your team managed farmer incentives, milk quality and chilling, route design, plant capacity and market fulfilment. You delivered '+result.totalDelivered.toLocaleString('en-IN')+' litres from '+result.totalCollected.toLocaleString('en-IN')+' litres collected, with '+result.totalSpoiled.toLocaleString('en-IN')+' litres spoiled. The final index is 60% operations and 40% strategy.';
  await refreshLeaderboard();go('results');
 }
-
 async function createLiveRoom(){
  if(!liveReady()){toast('Configure Supabase URL and publishable key in app.js first.');return}
  const code=(document.getElementById('adminCode').value||'PRAV-OPS').trim().toUpperCase();
