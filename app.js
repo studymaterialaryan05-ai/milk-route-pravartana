@@ -137,7 +137,7 @@ async function joinLiveRoom(){
  const {data,error}=await db.from('game_sessions').select('*').eq('code',code).maybeSingle();
  if(error||!data){toast('Live room not found. Ask the organiser for the active game code.');return false}
  if(data.status==='finished'){toast('This room is already finished.');return false}
- if(data.settings?.version!=='4.0'){toast('This room belongs to an older simulation version. Ask the organiser to create a fresh room for the five-stage dairy supply chain.');return false}
+ if(data.settings?.version!=='5.0'){toast('This room belongs to an older simulation version. Ask the organiser to create a fresh room for the five-stage dairy supply chain.');return false}
  state.sessionId=data.id;state.sessionCode=data.code;state.round=data.round;state.event=data.event;
  state.team=(document.getElementById('teamName').value||'DAIRY TITANS').toUpperCase();state.members=document.getElementById('members').value||'4 operators';
  const existing=await db.from('teams').select('*').eq('session_id',data.id).eq('name',state.team).maybeSingle();
@@ -486,7 +486,7 @@ async function showFinalResults(){
 async function createLiveRoom(){
  if(!liveReady()){toast('Configure Supabase URL and publishable key in app.js first.');return}
  const code=(document.getElementById('adminCode').value||'IRMA-RM-01').trim().toUpperCase();
- const {data,error}=await db.from('game_sessions').insert({code,round:1,status:'live',event:pickEvent(),settings:{competition:'Milk Route',version:'4.0',model:'Indian dairy operations 60 strategy 40 simulation',startingMilkLitres:6000,startingCapital:INITIAL_CASH}}).select().single();
+ const {data,error}=await db.from('game_sessions').insert({code,round:1,status:'live',event:pickEvent(),settings:{competition:'Milk Route',version:'5.0',model:'Indian dairy operations 60 strategy 40 simulation',startingMilkLitres:6000,startingCapital:INITIAL_CASH}}).select().single();
  if(error){toast('Could not create room: '+error.message);return}
  state.sessionId=data.id;state.sessionCode=code;state.round=1;state.event=data.event;state.role='admin';subscribeLive();renderEvent();render();toast('LIVE ROOM '+code+' CREATED');document.getElementById('adminRoomCode').textContent=code;go('admin')
 }
