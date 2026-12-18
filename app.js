@@ -299,7 +299,7 @@ function calculateStoredTeamPerformance(team){
  return{ledger,roundsDone:ledger.length,totalProfit:ledger.reduce((sum,x)=>sum+Number(x.profit||0),0),totalCollected:perf.totalCollected,totalDelivered:perf.totalDelivered,totalRejected:perf.totalRejected,metrics:perf.metrics,cpi:perf.cpi,finalCash:Number(team.cash||0),trust:Number(team.trust||0),quality:chain.quality,cold:chain.cold,service:chain.service,waste:chain.waste};
 }
 
-async function renderOrganiserPerformanceDashboard(){async function renderOrganiserPerformanceDashboard(){
+async function renderOrganiserPerformanceDashboard(){
  if(!liveReady()||!state.sessionId){toast('Connect the organiser to a live room first.');return}
  const panel=document.getElementById('organiserPerformanceDashboard');
  if(!panel)return;
