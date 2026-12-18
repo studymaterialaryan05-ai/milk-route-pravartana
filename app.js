@@ -135,7 +135,7 @@ function handleSession(row){
   const debrief=document.getElementById('roundDebrief');if(debrief)debrief.style.display='none';
   startTimer();toast('Next stage opened: '+rounds[state.round-1].title);
  }
- if(row.status==='finished'){showFinalResults();if(state.role==='admin')renderOrganiserPerformanceDashboard()}
+ if(row.status==='finished'){clearInterval(window.tick);if(state.role==='admin'){go('admin');renderOrganiserPerformanceDashboard()}else showFinalResults()}
  renderEvent();render();renderRoundControls();
 }
 async function refreshLeaderboard(){
@@ -260,7 +260,7 @@ async function nextRound(){
 }
 async function advanceLiveRound(){
  if(!liveReady()||!state.sessionId)return;
- if(state.round>=5){await db.from('game_sessions').update({status:'finished'}).eq('id',state.sessionId);showFinalResults();return}
+ if(state.round>=5){const {error}=await db.from('game_sessions').update({status:'finished'}).eq('id',state.sessionId);if(error){toast('Could not close the room: '+error.message);return}clearInterval(window.tick);go('admin');await renderOrganiserPerformanceDashboard();toast('Simulation complete. Team performance dashboard is ready.');return}
  const next=state.round+1;const picked=JSON.parse(JSON.stringify(eventProfiles[next][0]));
  const {error}=await db.from('game_sessions').update({round:next,event:picked,status:'live'}).eq('id',state.sessionId);
  if(error)toast('Could not advance: '+error.message);else toast('Room advanced to stage '+String(next).padStart(2,'0'));
