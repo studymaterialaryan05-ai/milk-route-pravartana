@@ -2,9 +2,9 @@
 const CONFIG={SUPABASE_URL:'https://orhcsrynrzorrnlupbih.supabase.co',SUPABASE_KEY:'sb_publishable_u3XeeyIL0d9kds658HTg_g_R6syc4AH'};
 const isLive=()=>CONFIG.SUPABASE_URL.startsWith('https://')&&!CONFIG.SUPABASE_URL.includes('YOUR_')&&CONFIG.SUPABASE_KEY&&!CONFIG.SUPABASE_KEY.includes('YOUR_')&&window.supabase;
 const INITIAL_CASH=500000;
-const state={round:1,team:'DAIRY TITANS',members:'4 operators',cash:INITIAL_CASH,trust:76,rank:'—',submitted:false,event:null,ledger:[],choices:{},chain:null,lastRoundRecord:null,sessionId:null,teamId:null,sessionCode:'',role:'player',finalCpi:0};
+const state={round:1,team:'DAIRY TITANS',members:'4 operators',cash:INITIAL_CASH,trust:76,rank:'—',submitted:false,event:null,ledger:[],choices:{},rationale:'',prediction:{volume:'',cash:''},chain:null,lastRoundRecord:null,sessionId:null,teamId:null,sessionCode:'',role:'player',finalCpi:0};
 let db=null,sessionChannel=null,teamsChannel=null,leaderboardRefreshTimer=null;
-function initialChain(){return{milkVolume:6000,quality:92,cold:90,service:92,yield:96,reliability:91,waste:3,totalCollected:0,totalDelivered:0,totalRejected:0,totalSpoiled:0}}
+function initialChain(){return{milkVolume:6000,quality:92,cold:90,service:92,yield:96,reliability:91,waste:3,capitalFit:78,marketFit:76,riskFit:80,liquidShare:70,totalCollected:0,totalDelivered:0,totalRejected:0,totalSpoiled:0}}
 const rounds=[
 {eyebrow:'STAGE 01 · FARM GATE & COOPERATIVE',title:'Build the milk pool.',brief:'It is 5:00 AM in a Gujarat dairy village. Small and marginal producers bring cow and buffalo milk to the village dairy cooperative society. You must aggregate a dependable milk pool without weakening producer trust or the economics of procurement.',concept:'COOPERATIVE PROCUREMENT & PRODUCER INCENTIVES',learningTitle:'The supply chain begins with the farmer.',learning:'A dairy cooperative is not simply a collection counter. It links dispersed producers to an organised market. Transparent measurement, component-based pricing, reliable collection windows and producer services influence both milk availability and long-term member participation.',tags:['Village Dairy Cooperative Society','Fat and SNF based payment','Morning and evening collection','Producer trust'],lesson:'Procurement is a relationship and a capacity-planning problem. A higher procurement price may attract litres today, but transparent testing, dependable payment and animal-health support can sustain supply and quality over time.',reflection:'Would a price premium remain sustainable if productivity and milk quality did not improve?',decisions:[
 {key:'payment',title:'01 · How will you pay producers?',question:'Choose the procurement incentive system.',options:[
@@ -77,6 +77,40 @@ const rounds=[
 {id:'split',title:'Split deliveries for priority outlets',description:'Protect key retailers with smaller, more frequent deliveries and explicit service windows.',effects:{cash:-3000,service:6,reliability:2,waste:-2},tradeoff:'Raises delivery complexity but protects high-priority customer commitments.'}]}
 ]}
 ];
+const roundPlanInputs=[
+[
+{key:'milkTarget',label:'Milk procurement plan',group:'operations',min:4000,max:9000,step:250,value:6500,unit:'L',help:'How many litres will the cooperative commit to procure in this collection cycle? More volume creates supply, but can strain collection and downstream capacity.'},
+{key:'collectionShifts',label:'Collection windows',group:'operations',min:1,max:3,step:1,value:2,unit:'shifts',help:'Choose how many organised collection windows the society will operate. More windows can reduce congestion, but add coordination effort.'},
+{key:'producerPrice',label:'Producer payment rate',group:'strategy',min:28,max:42,step:.5,value:34,unit:'₹/L',help:'Set the illustrative procurement payment. A higher rate may protect farmer participation, but compresses the cooperative margin.'},
+{key:'producerServices',label:'Producer support investment',group:'strategy',min:0,max:50000,step:2500,value:20000,unit:'₹',help:'Allocate resources to animal health, fodder, clean-milk extension and member services. Decide what the cooperative can sustain.'}
+],
+[
+{key:'sampleCoverage',label:'Milk testing coverage',group:'operations',min:40,max:100,step:5,value:90,unit:'%',help:'What proportion of producer pours or lots will receive the planned testing protocol? Consider detection, queue time and traceability.'},
+{key:'chillSetpoint',label:'BMC temperature setpoint',group:'operations',min:2,max:8,step:.5,value:4,unit:'°C',help:'Set the target temperature. NDDB guidance describes storage at 4°C or colder. Colder settings can increase energy use, while warmer settings raise quality risk.'},
+{key:'bmcCapacity',label:'Available BMC capacity',group:'operations',min:3000,max:10000,step:250,value:7000,unit:'L',help:'How much milk can the chilling network hold in this cycle? Compare capacity with the actual milk arriving from Stage 1.'},
+{key:'cleaningMinutes',label:'Cleaning and sanitation time',group:'strategy',min:5,max:30,step:1,value:18,unit:'min',help:'Allocate time for cleaning and verification between collection and dispatch cycles. Saving time here can transfer risk to the next batch.'}
+],
+[
+{key:'routeCount',label:'Number of milk routes',group:'operations',min:1,max:6,step:1,value:3,unit:'routes',help:'How many collection routes will you operate? More routes increase coverage but add vehicle and coordination cost.'},
+{key:'tankerCapacity',label:'Usable tanker capacity',group:'operations',min:2000,max:10000,step:500,value:7000,unit:'L',help:'Set usable capacity across the deployed tanker plan. Keep vehicle loading within safe and practical limits.'},
+{key:'routeDistance',label:'Average route distance to dock',group:'operations',min:10,max:100,step:5,value:45,unit:'km',help:'Estimate average distance from the first collection point to the dairy dock. Consider road quality, stops, waiting and time windows.'},
+{key:'outsourcedShare',label:'Outsourced fleet share',group:'strategy',min:0,max:100,step:5,value:30,unit:'%',help:'Decide how much capacity to contract from transport partners. Outsourcing can provide flexibility but reduces direct control.'}
+],
+[
+{key:'plantCapacity',label:'Available processing capacity',group:'operations',min:3000,max:10000,step:250,value:7000,unit:'L',help:'Set the volume the plant can safely process in the available production window. Capacity should match the milk arriving at the dock.'},
+{key:'lineUtilisation',label:'Planned line utilisation',group:'operations',min:50,max:95,step:5,value:82,unit:'%',help:'Higher utilisation may improve asset productivity, but very high utilisation leaves little buffer for cleaning, changeovers or failures.'},
+{key:'maintenanceHours',label:'Preventive maintenance window',group:'operations',min:0,max:12,step:1,value:5,unit:'hours',help:'Reserve time for planned maintenance, instrument checks and process assurance. Pasteurisation safety controls remain mandatory.'},
+{key:'liquidShare',label:'Liquid milk share of product mix',group:'strategy',min:40,max:90,step:5,value:70,unit:'%',help:'Choose the share allocated to liquid milk, with the balance available for value-added products. Consider market demand, margins and changeovers.'}
+],
+[
+{key:'demandForecast',label:'Market demand forecast',group:'operations',min:3000,max:10000,step:250,value:6500,unit:'L',help:'Forecast the volume customers and distributors will actually require in the selling window. Use the available market intelligence.'},
+{key:'fefoDiscipline',label:'FEFO dispatch compliance',group:'operations',min:40,max:100,step:5,value:90,unit:'%',help:'Set the share of eligible stock dispatched by First-Expiry-First-Out discipline. Batch visibility and retailer coordination matter.'},
+{key:'coldCoverage',label:'Last-mile cold-chain coverage',group:'operations',min:40,max:100,step:5,value:90,unit:'%',help:'What share of deliveries will remain under the required temperature-controlled handling arrangement?'},
+{key:'inventoryBuffer',label:'Safety stock / buffer',group:'strategy',min:0,max:25,step:1,value:8,unit:'%',help:'Set a buffer against demand and delivery uncertainty. Too little creates stockouts; too much increases expiry and returns.'},
+{key:'retailPremium',label:'Retail price premium',group:'strategy',min:0,max:12,step:.5,value:3,unit:'₹/L',help:'Set a simulated premium above the base price. Higher prices may improve unit margin but can reduce demand and market share.'}
+]
+];
+
 const eventProfiles={
 1:[{title:'MORNING MILK FLUSH',description:'A sudden 12% rise in morning arrivals follows a favourable fodder week. The collection desk and chilling capacity face a short peak.',effects:{volume:500,service:-4,cold:-1,cash:-1800}}],
 2:[{title:'BMC COMPRESSOR UNDERPERFORMS',description:'A refrigeration interruption delays the temperature recovery of the pooled milk. The team must have protected capacity and a disciplined dispatch plan.',effects:{cold:-9,quality:-4,reliability:-4,cash:-3500}}],
@@ -103,7 +137,7 @@ async function joinLiveRoom(){
  const {data,error}=await db.from('game_sessions').select('*').eq('code',code).maybeSingle();
  if(error||!data){toast('Live room not found. Ask the organiser for the active game code.');return false}
  if(data.status==='finished'){toast('This room is already finished.');return false}
- if(data.settings?.version!=='2.0'){toast('This room belongs to an older simulation version. Ask the organiser to create a fresh room for the five-stage dairy supply chain.');return false}
+ if(data.settings?.version!=='3.0'){toast('This room belongs to an older simulation version. Ask the organiser to create a fresh room for the five-stage dairy supply chain.');return false}
  state.sessionId=data.id;state.sessionCode=data.code;state.round=data.round;state.event=data.event;
  state.team=(document.getElementById('teamName').value||'DAIRY TITANS').toUpperCase();state.members=document.getElementById('members').value||'4 operators';
  const existing=await db.from('teams').select('*').eq('session_id',data.id).eq('name',state.team).maybeSingle();
@@ -112,7 +146,7 @@ async function joinLiveRoom(){
   const saved=existing.data.decisions||{};state.submitted=Boolean(saved[String(state.round)]?.submitted);
   state.ledger=Array.isArray(saved.ledger)?saved.ledger:[];state.chain=saved.chain||initialChain();state.choices=saved[String(state.round)]?.choices||{};state.lastRoundRecord=saved[String(state.round)]||null;
  }else{
-  state.cash=INITIAL_CASH;state.trust=76;state.ledger=[];state.chain=initialChain();state.submitted=false;state.lastRoundRecord=null;
+  state.cash=INITIAL_CASH;state.trust=76;state.ledger=[];state.chain=initialChain();state.submitted=false;state.lastRoundRecord=null;state.rationale='';state.prediction={volume:'',cash:''};
   const ins=await db.from('teams').insert({session_id:data.id,name:state.team,members:state.members,cash:INITIAL_CASH,trust:76,decisions:{ledger:[],chain:state.chain}}).select().single();
   if(ins.error){toast('Could not register team: '+ins.error.message);return false}state.teamId=ins.data.id;
  }
@@ -157,12 +191,18 @@ async function startGame(){
  toast(liveReady()?'Connected to the live dairy supply chain.':'Demo mode. Decisions are stored locally for this session.');
 }
 function tab(name,button){document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));const target=document.querySelector('#tab-'+name);if(target)target.classList.add('active');document.querySelectorAll('.nav').forEach(x=>x.classList.remove('active'));if(button)button.classList.add('active')}
-document.addEventListener('click',e=>{
- const option=e.target.closest('[data-decision-key]');
- if(!option||state.submitted)return;
- const key=option.dataset.decisionKey,choice=option.dataset.optionId;
- state.choices[key]=choice;
- document.querySelectorAll('[data-decision-key="'+key+'"]').forEach(button=>button.classList.toggle('selected',button.dataset.optionId===choice));
+document.addEventListener('input',e=>{
+ const key=e.target?.dataset?.planKey;
+ if(key&&!state.submitted){
+  const spec=roundPlanInputs[state.round-1]?.find(x=>x.key===key);if(!spec)return;
+  let value=Number(e.target.value);if(!Number.isFinite(value))return;value=clamp(value,spec.min,spec.max);state.choices[key]=value;
+  const range=document.querySelector('input[type="range"][data-plan-key="'+key+'"]'),numeric=document.querySelector('input[type="number"][data-plan-key="'+key+'"]');
+  if(range&&e.target!==range)range.value=String(value);if(numeric&&e.target!==numeric)numeric.value=String(value);
+  const out=document.getElementById(key+'Value');if(out)out.textContent=formatPlanValue(spec,value);
+ }
+ if(e.target?.id==='teamRationale')state.rationale=e.target.value;
+ if(e.target?.id==='predictedOutput')state.prediction.volume=e.target.value;
+ if(e.target?.id==='predictedCash')state.prediction.cash=e.target.value;
 });
 function pickEvent(){return JSON.parse(JSON.stringify((eventProfiles[state.round]||eventProfiles[1])[0]))}
 async function triggerEvent(){
@@ -172,17 +212,22 @@ async function triggerEvent(){
 }
 function autoDisruption(){if(!liveReady())triggerEvent()}
 function clamp(value,min=0,max=100){return Math.max(min,Math.min(max,value))}
+function formatPlanValue(spec,value){
+ const n=Number(value),formatted=spec.step%1===0?n.toLocaleString('en-IN'):n.toFixed(1);
+ return spec.unit==='₹'?'₹'+formatted:formatted+' '+spec.unit;
+}
 function renderRoundControls(){
- const round=rounds[state.round-1];if(!round)return;
- const host=document.getElementById('decisionCards');if(!host)return;
- host.innerHTML=round.decisions.map((decision,index)=>{
-  const selected=state.choices[decision.key]||decision.options[0].id;
-  state.choices[decision.key]=selected;
-  return '<article class="decision-card stage-decision-card"><div class="decision-card-top"><span>DECISION '+(index+1).toString().padStart(2,'0')+'</span><small>'+decision.options.length+' OPTIONS</small></div><h3>'+decision.title.replace(/^\d+ · /,'')+'</h3><p>'+decision.question+'</p><div class="scenario-options">'+decision.options.map(option=>'<button type="button" class="scenario-option '+(selected===option.id?'selected':'')+'" data-decision-key="'+decision.key+'" data-option-id="'+option.id+'"><strong>'+option.title+'</strong><span>'+option.description+'</span><small>TRADE-OFF: '+option.tradeoff+'</small></button>').join('')+'</div></article>';
+ const round=rounds[state.round-1],specs=roundPlanInputs[state.round-1],host=document.getElementById('decisionCards');
+ if(!host||!specs)return;
+ host.innerHTML=specs.map((spec,index)=>{
+  const current=state.choices[spec.key]==null?spec.value:Number(state.choices[spec.key]);state.choices[spec.key]=current;
+  return '<article class="decision-card stage-decision-card range-decision-card"><div class="decision-card-top"><span>LEVER '+String(index+1).padStart(2,'0')+'</span><small class="'+spec.group+'-tag">'+(spec.group==='operations'?'OPERATIONS':'STRATEGY')+'</small></div><div class="range-label-row"><h3>'+spec.label+'</h3><output id="'+spec.key+'Value">'+formatPlanValue(spec,current)+'</output></div><p>'+spec.help+'</p><div class="range-control-pair"><input type="range" min="'+spec.min+'" max="'+spec.max+'" step="'+spec.step+'" value="'+current+'" data-plan-key="'+spec.key+'" aria-label="'+spec.label+'" '+(state.submitted?'disabled':'')+'/><input class="numeric-entry" type="number" min="'+spec.min+'" max="'+spec.max+'" step="'+spec.step+'" value="'+current+'" data-plan-key="'+spec.key+'" aria-label="'+spec.label+' numeric value" '+(state.submitted?'disabled':'')+' /></div><div class="range-boundaries"><span>'+formatPlanValue(spec,spec.min)+'</span><span>'+formatPlanValue(spec,spec.max)+'</span></div></article>';
  }).join('');
- host.querySelectorAll('button').forEach(b=>b.disabled=state.submitted);
+ let support=document.getElementById('planCommitment');
+ if(!support){support=document.createElement('section');support.id='planCommitment';support.className='plan-commitment';host.insertAdjacentElement('afterend',support)}
+ support.innerHTML='<div class="decision-section-head"><div><span>ANALYTICAL FORECAST</span><h3>Predict before you commit</h3></div><small>Your forecast will be compared with the simulated outcome.</small></div><div class="prediction-grid"><label>Expected litres leaving this stage<input id="predictedOutput" type="number" min="0" max="12000" step="50" value="'+escapeHtml(state.prediction.volume??'')+'" placeholder="Your volume estimate" '+(state.submitted?'disabled':'')+' /></label><label>Expected cash impact (₹)<input id="predictedCash" type="number" min="-200000" max="200000" step="500" value="'+escapeHtml(state.prediction.cash??'')+'" placeholder="Your estimate, plus or minus" '+(state.submitted?'disabled':'')+' /></label></div><label class="rationale-label">TEAM HYPOTHESIS & RATIONALE<textarea id="teamRationale" rows="3" maxlength="1200" placeholder="Explain the bottleneck you identified, the assumptions behind your numbers, the trade-off you are accepting and why this plan is best for the cooperative." '+(state.submitted?'disabled':'')+'>'+escapeHtml(state.rationale||'')+'</textarea></label><div class="commitment-footnote">This is not a multiple-choice question. You set the operating parameters, estimate the outcome and defend your assumptions.</div>';
  const lock=document.getElementById('lockBtn');if(lock)lock.disabled=state.submitted;
- const prompt=document.getElementById('decisionPrompt');if(prompt)prompt.textContent='Three decisions. Each choice affects the next stage of the milk journey.';
+ const prompt=document.getElementById('decisionPrompt');if(prompt)prompt.textContent='Tune the operating levers, forecast the outcome and defend your operating logic.';
  const title=document.getElementById('roundLearningTitle');if(title)title.textContent=round.learningTitle;
  const text=document.getElementById('roundLearningText');if(text)text.textContent=round.learning;
  const label=document.getElementById('roundConceptLabel');if(label)label.textContent=round.concept;
@@ -344,7 +389,7 @@ async function showFinalResults(){
 async function createLiveRoom(){
  if(!liveReady()){toast('Configure Supabase URL and publishable key in app.js first.');return}
  const code=(document.getElementById('adminCode').value||'PRAV-OPS').trim().toUpperCase();
- const {data,error}=await db.from('game_sessions').insert({code,round:1,status:'live',event:pickEvent(),settings:{competition:'Milk Route',version:'2.0',model:'Indian dairy cooperative supply chain',startingMilkLitres:6000,startingCapital:INITIAL_CASH}}).select().single();
+ const {data,error}=await db.from('game_sessions').insert({code,round:1,status:'live',event:pickEvent(),settings:{competition:'Milk Route',version:'3.0',model:'Indian dairy operations 60 strategy 40 simulation',startingMilkLitres:6000,startingCapital:INITIAL_CASH}}).select().single();
  if(error){toast('Could not create room: '+error.message);return}
  state.sessionId=data.id;state.sessionCode=code;state.round=1;state.event=data.event;state.role='admin';subscribeLive();renderEvent();render();toast('LIVE ROOM '+code+' CREATED');document.getElementById('adminRoomCode').textContent=code;go('admin')
 }
