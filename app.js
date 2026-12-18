@@ -358,7 +358,7 @@ function calculateDecision(){
  const inputMilk=Math.max(0,Number(chain.milkVolume)||0);
  let collected=inputMilk,rejected=0,held=0,spoiled=0,delivered=0,onTime=0,profit=0;
  const selectedInputs=[];
- const addEffects=()=>{chain.quality=clamp(chain.quality+Number(effects.quality||0));chain.cold=clamp(chain.cold+Number(effects.cold||0));chain.service=clamp(chain.service+Number(effects.service||0));chain.yield=clamp(chain.yield+Number(effects.yield||0));chain.reliability=clamp(chain.reliability+Number(effects.reliability||0));chain.waste=clamp(chain.waste+Number(effects.waste||0),0,50);profit+=Number(effects.cash||0)};
+ const addEffects=()=>{chain.quality=clamp(chain.quality+Number(effects.quality||0));chain.cold=clamp(chain.cold+Number(effects.cold||0));chain.reliability=clamp(chain.reliability+Number(effects.reliability||0));chain.waste=clamp(chain.waste+Number(effects.waste||0),0,50);profit+=Number(effects.cash||0)};
  addEffects();
  if(state.round===1){
   const groups=['buffalo','smallCow','remote'];
@@ -407,7 +407,7 @@ function calculateDecision(){
   chain.cold=clamp(chain.cold+8-tempPenalty*12);
   chain.reliability=clamp(chain.reliability+(testingCost>0?4:0)-unsafeRelease*.25);
   chain.capitalFit=clamp(chain.capitalFit+5-testingCost/2500-tempPenalty*1.5);
-  const coolingLoss=Math.round(accepted*clamp(tempPenalty*.025,0,.12));
+  const coolingLoss=Math.round(accepted*clamp(tempPenalty*.025+Math.max(0,85-chain.cold)*.0015,0,.18));
   spoiled=coolingLoss;
   delivered=Math.max(0,accepted-coolingLoss);
   chain.milkVolume=delivered;
@@ -435,7 +435,7 @@ function calculateDecision(){
   const unallocated=Math.max(0,inputMilk-routes.reduce((sum,r)=>sum+Number(v[r.key+'Volume']||0),0));
   rejected+=unallocated;spoiled=lateLoss;delivered=routed;
   const routeCoverage=inputMilk?routed/inputMilk*100:0;
-  chain.service=clamp(chain.service+(routeCoverage-92)*.3+Number(effects.service||0));
+  chain.service=clamp(chain.service+(routeCoverage-92)*.3);
   chain.cold=clamp(chain.cold-(lateLoss/Math.max(1,inputMilk))*100*.4);
   chain.reliability=clamp(chain.reliability+(routeOnTime/Math.max(1,routed)*100-85)*.18);
   chain.capitalFit=clamp(chain.capitalFit+6-routes.filter(r=>Number(v[r.key+'Volume']||0)>0).length*1.2-routeCost/1200);
@@ -456,7 +456,7 @@ function calculateDecision(){
   const maintenance=Number(v.maintenanceMinutes||0),cip=Number(v.cipMinutes||0),changes=Number(v.changeovers||0);
   const schedulePenalty=Math.max(0,60-maintenance)*.00045+Math.max(0,60-cip)*.0006+Math.max(0,changes-3)*.012;
   spoiled=Math.round(processInput-output+Math.min(inputMilk,overflow)*.025);
-  delivered=Math.max(0,Math.round(output*(1-schedulePenalty)));
+  delivered=Math.max(0,Math.round(output*(1-schedulePenalty)*clamp(100+Number(effects.yield||0),70,110)/100));
   chain.yield=clamp(processInput?delivered/processInput*100:0);
   chain.quality=clamp(chain.quality+(cip>=60?3:-7)+(maintenance>=45?2:-4));
   chain.reliability=clamp(chain.reliability+(maintenance-45)*.12+(cip-60)*.1-changes*1.5);
@@ -478,7 +478,7 @@ function calculateDecision(){
    revenue+=served*(c.margin+premium);selectedInputs.push(c.key+' allocation '+planned.toLocaleString('en-IN')+' L against demand '+Math.round(demand).toLocaleString('en-IN')+' L');
   });
   const allocationExcess=Math.max(0,totalAllocated-inputMilk);
-  rejected=allocationExcess;spoiled=Math.round(unsold*(1-fefo/100*.75)+unsold*Math.max(0,buffer-10)*.006);
+  rejected=allocationExcess;spoiled=Math.round(unsold*(1-fefo/100*.75)+unsold*Math.max(0,buffer-10)*.006+fulfilled*Math.max(0,85-chain.cold)*.001);
   delivered=Math.max(0,Math.round(fulfilled));
   chain.service=clamp(fulfilled/Math.max(1,channels.reduce((sum,c)=>sum+c.demand*priceFactor,0))*100);
   chain.cold=clamp(chain.cold+(cold-85)*.18);
@@ -490,6 +490,8 @@ function calculateDecision(){
   selectedInputs.push('Total channel allocation '+totalAllocated.toLocaleString('en-IN')+' L','Demand fulfilled '+delivered.toLocaleString('en-IN')+' L','Unsold / expiry exposure '+spoiled.toLocaleString('en-IN')+' L');
  }
  onTime=Math.round(delivered*chain.service/100);
+ if(effects.service)chain.service=clamp(chain.service+Number(effects.service));
+ if(state.round!==4&&effects.yield)chain.yield=clamp(chain.yield+Number(effects.yield));
  if(state.round===1){chain.totalRejected=rejected}else chain.totalRejected=Number(chain.totalRejected||0)+rejected;
  chain.totalSpoiled=Number(chain.totalSpoiled||0)+spoiled;
  state.cash=Math.max(0,state.cash+profit);
