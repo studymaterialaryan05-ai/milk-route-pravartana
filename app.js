@@ -237,5 +237,466 @@ document.addEventListener('input',e=>{
  if(e.target?.id==='predictedCash')state.prediction.cash=e.target.value;
 });
 document.addEventListener('change',e=>{const key=e.target?.dataset?.exerciseField;if(key&&!state.submitted){state.choices[key]=e.target.type==='number'?Number(e.target.value):e.target.value;updateExercisePreview()}});
-initLive();render();renderRoundControls();initSupplyChain3D();
+
+function pickEvent(){
+ const pool=disruptionBank[state.round]||[];
+ return pool.length?JSON.parse(JSON.stringify(pool[Math.floor(Math.random()*pool.length)])):null;
+}
+async function triggerEvent(){
+ if(state.role!=='admin'){toast('Only the organiser can issue a live disruption.');return}
+ if(state.event?.round===state.round&&state.event?.issuedAt){toast('A disruption has already been issued in this stage.');return}
+ const picker=document.getElementById('disruptionSelect');
+ const selected=picker?.value||'random';
+ const pool=disruptionBank[state.round]||[];
+ let picked=selected==='random'?pickEvent():pool.find(x=>x.id===selected);
+ if(!picked){toast('No disruption is available for this stage.');return}
+ picked={...picked,round:state.round,issuedAt:new Date().toISOString(),eventType:'organiser-disruption'};
+ if(liveReady()&&state.sessionId){
+  const {error}=await db.from('game_sessions').update({event:picked}).eq('id',state.sessionId);
+  if(error){toast('Could not issue disruption: '+error.message);return}
+ }
+ state.event=picked;renderEvent();refreshDisruptionPicker();
+ toast('SURPRISE DISRUPTION ISSUED: '+picked.title);
+}
+function autoDisruption(){}
+function refreshDisruptionPicker(){
+ const picker=document.getElementById('disruptionSelect');if(!picker)return;
+ const pool=disruptionBank[state.round]||[];
+ picker.innerHTML='<option value="random">Random surprise from this stage</option>'+pool.map(x=>'<option value="'+x.id+'">'+x.title+' · '+x.severity+'</option>').join('');
+ const already=state.event?.round===state.round&&state.event?.issuedAt;
+ picker.disabled=Boolean(already);
+ const button=document.getElementById('triggerDisruptionBtn');if(button){button.disabled=Boolean(already);button.textContent=already?'DISRUPTION ISSUED':'ISSUE SURPRISE NOW'}
+ const label=document.getElementById('disruptionStatus');if(label)label.textContent=already?'Issued during this stage':'Ready to issue · Round '+state.round;
+}
+
+function clamp(value,min=0,max=100){return Math.max(min,Math.min(max,value))}
+function formatPlanValue(spec,value){
+ const n=Number(value),formatted=spec.step%1===0?n.toLocaleString('en-IN'):n.toFixed(1);
+ return spec.unit.startsWith('₹')?'₹'+formatted+spec.unit.slice(1):formatted+' '+spec.unit;
+}
+function exerciseInput(key,label,value,min,max,step='1',unit='',help=''){
+ state.choices[key]=state.choices[key]??value;
+ return '<label class="exercise-field"><span>'+label+'</span><div class="exercise-input-line"><input type="number" min="'+min+'" max="'+max+'" step="'+step+'" value="'+escapeHtml(state.choices[key])+'" data-exercise-field="'+key+'" '+(state.submitted?'disabled':'')+'/><small>'+unit+'</small></div>'+(help?'<em>'+help+'</em>':'')+'</label>';
+}
+function exerciseSelect(key,label,value,options,help=''){
+ state.choices[key]=state.choices[key]??value;
+ return '<label class="exercise-field"><span>'+label+'</span><select data-exercise-field="'+key+'" '+(state.submitted?'disabled':'')+'>'+options.map(x=>'<option value="'+x.value+'" '+(String(state.choices[key])===String(x.value)?'selected':'')+'>'+x.label+'</option>').join('')+'</select>'+(help?'<em>'+help+'</em>':'')+'</label>';
+}
+function exerciseHeading(kicker,title,brief){return '<div class="exercise-heading"><span>'+kicker+'</span><h3>'+title+'</h3><p>'+brief+'</p></div>'}
+function renderRoundControls(){
+ const host=document.getElementById('decisionCards'),round=state.round;if(!host||round<1||round>5)return;
+ let html='';
+ if(round===1){
+  html=exerciseHeading('STAGE 01 · PROCUREMENT NEGOTIATION','The farmer negotiation desk','Three producer groups arrive with different volumes, milk composition and collection realities. Negotiate a viable offer for each group. Build a dependable milk pool without exhausting working capital or damaging farmer trust.');
+  html+='<div class="exercise-brief-grid"><div><b>BUFFALO CLUSTER</b><span>High-fat milk · reliable volume · stronger bargaining power</span></div><div><b>SMALL COW PRODUCERS</b><span>Smaller daily pours · high member dependence · regular payments matter</span></div><div><b>REMOTE HAMLET</b><span>Longer collection distance · low volumes · access and inclusion matter</span></div></div><div class="procurement-board">';
+  const groups=[['buffalo','Buffalo cluster','High-fat pooled milk',2800,38],['smallCow','Small cow producers','Distributed smallholder supply',2400,34],['remote','Remote hamlet','Higher collection cost and access risk',900,35]];
+  html+=groups.map(g=>'<article class="procurement-offer"><div class="procurement-offer-title"><span>'+g[1]+'</span><small>'+g[2]+'</small></div>'+exerciseInput(g[0]+'Litres','Litres you will procure',g[3],0,5000,100,'L')+exerciseInput(g[0]+'Rate','Your offered rate',g[4],25,50,.5,'₹ / L')+'</article>').join('');
+  html+='</div><div class="exercise-support-row">'+exerciseInput('supportInvestment','Producer services and extension budget',18000,0,60000,1000,'₹','Veterinary support, feed advice, clean-milk training and member services.')+exerciseInput('societyCapacity','Society receiving capacity',7000,3000,10000,250,'L','How much can your collection and chilling network realistically receive today?')+'</div><div class="exercise-live-preview" id="exercisePreview">Your negotiation determines the milk pool, average procurement price and farmer economics.</div>';
+ }
+ if(round===2){
+  html=exerciseHeading('STAGE 02 · QUALITY CONTROL INVESTIGATION','The laboratory and quarantine desk','Three lots have arrived. The readings are not identical, and one lot carries a potential food-safety concern. Decide what to test, what to hold and what can be released. Your job is not to maximise accepted litres at any cost.');
+  const lots=[{id:'A',name:'LOT A · MORNING BUFFALO MILK',litres:'40% of incoming volume',facts:'Temperature 3.8°C · Acidity 0.15% · Fat 6.2% · SNF 8.6%',risk:'Routine profile. Check whether the evidence supports release.'},{id:'B',name:'LOT B · LATE COLLECTION',litres:'35% of incoming volume',facts:'Temperature 7.5°C · Acidity 0.19% · Fat 4.8% · SNF 8.1%',risk:'Temperature and acidity warrant investigation. A rushed release may affect the pooled batch.'},{id:'C',name:'LOT C · REMOTE SOCIETY',litres:'25% of incoming volume',facts:'Temperature 4.1°C · Acidity 0.16% · Fat 3.7% · SNF 8.0%',risk:'A field alert suggests possible antibiotic residue. Sensory inspection cannot rule it out.'}];
+  html+='<div class="quality-lab-board">'+lots.map(l=>'<article class="quality-lot-card"><div class="quality-lot-head"><b>'+l.name+'</b><span>'+l.litres+'</span></div><div class="quality-readings">'+l.facts+'</div><p>'+l.risk+'</p><div class="quality-decisions">'+exerciseSelect('lot'+l.id+'Test','Diagnostic test',l.id==='A'?'routine':l.id==='B'?'acidity':'antibiotic',[{value:'none',label:'No additional test'},{value:'routine',label:'Fat / SNF and routine quality'},{value:'acidity',label:'Acidity and microbial check'},{value:'antibiotic',label:'Antibiotic residue screen'},{value:'adulteration',label:'Adulteration screen'}])+exerciseSelect('lot'+l.id+'Action','Disposition decision',l.id==='A'?'release':'hold',[{value:'release',label:'Release to next stage'},{value:'hold',label:'Hold for confirmation'},{value:'reject',label:'Reject the lot'}])+'</div></article>').join('')+'</div>';
+  html+='<div class="exercise-support-row">'+exerciseInput('coolingTarget','BMC cooling target',4,2,8,.5,'°C','The operational reference in this simulation is 4°C or colder.')+exerciseInput('qualityTestingBudget','Additional laboratory budget',9000,0,30000,500,'₹','Compare the cost of testing with the risk of a poor release decision.')+'</div>';
+ }
+ if(round===3){
+  html=exerciseHeading('STAGE 03 · MILK ROUTE CONTROL TOWER','Design the collection and tanker routes','The milk is ready to move, but the network is fragmented. Allocate the milk across three routes, assign a departure window and decide the vehicle arrangement. Watch capacity, route length and time-temperature exposure together.');
+  const routes=[['north','NORTH CLUSTER','35 km · paved road · 3 society stops',2600,2500],['river','RIVER BELT','48 km · bridge crossing · 4 society stops',2200,2100],['remoteRoute','REMOTE HAMLETS','68 km · mixed road · 5 society stops',1800,1400]];
+  html+='<div class="route-network-board"><div class="route-network-spine"><span>VILLAGE SOCIETIES</span><i></i><b>CHILLING / UNION DOCK</b></div><div class="route-plan-grid">'+routes.map(r=>'<article class="route-plan-card"><div class="route-plan-title"><span>'+r[1]+'</span><small>'+r[2]+'</small></div><div class="route-capacity-note">PLANNING CAPACITY · '+r[3].toLocaleString('en-IN')+' L</div>'+exerciseInput(r[0]+'Volume','Milk assigned to route',r[4],0,6000,100,'L')+exerciseSelect(r[0]+'Departure','Departure window','06:00',[{value:'05:00',label:'05:00 · early dispatch'},{value:'06:00',label:'06:00 · standard window'},{value:'07:00',label:'07:00 · late dispatch'},{value:'08:00',label:'08:00 · delayed dispatch'}])+exerciseSelect(r[0]+'Vehicle','Vehicle arrangement','insulated',[{value:'insulated',label:'Insulated milk tanker'},{value:'cans',label:'Milk cans + feeder vehicle'},{value:'contract',label:'Contracted tanker'}])+'</article>').join('')+'</div></div><div class="exercise-live-preview" id="exercisePreview">The three route allocations must reconcile with the milk available at the chilling centre.</div>';
+ }
+ if(round===4){
+  html=exerciseHeading('STAGE 04 · DAIRY PLANT PRODUCTION CONTROL','Build the production schedule','The commercial team wants several products, but production capacity, cleaning, maintenance and changeovers consume time. Allocate milk-equivalent litres across product lines and reserve time for plant reliability.');
+  html+='<div class="plant-constraint-strip"><div><span>AVAILABLE MILK</span><b id="plantAvailable">'+Math.round(state.chain?.milkVolume||6000).toLocaleString('en-IN')+' L</b></div><div><span>PLANNING CAPACITY</span><b>6,500 L</b></div><div><span>SAFETY RULE</span><b>PASTEURISATION IS NON-NEGOTIABLE</b></div></div><div class="production-board"><div class="production-board-head"><span>PRODUCT LINE</span><span>MILK-EQUIVALENT INPUT</span><span>CONTRIBUTION / L</span></div>';
+  const products=[['liquidMilk','Pasteurised liquid milk',4000,2.8,'Core daily demand · high throughput'],['dahi','Dahi / fermented products',1400,3.8,'Value addition · culture and set time'],['paneer','Paneer / high-value products',700,5.1,'Higher margin · yield and changeover sensitivity']];
+  html+=products.map(p=>'<div class="production-board-row"><div><b>'+p[1]+'</b><small>'+p[4]+'</small></div>'+exerciseInput(p[0],'Planned litres',p[2],0,10000,100,'L')+'<strong>₹'+p[3].toFixed(2)+'</strong></div>').join('');
+  html+='</div><div class="exercise-support-row">'+exerciseInput('maintenanceMinutes','Preventive maintenance reserve',60,0,240,15,'min','Reserve time for critical equipment checks and planned maintenance.')+exerciseInput('cipMinutes','Cleaning-in-place allocation',75,15,180,5,'min','Do not eliminate cleaning to chase utilisation.')+exerciseInput('changeovers','Number of product changeovers',2,0,8,1,'runs','Each changeover uses time and requires cleaning verification.')+'</div>';
+ }
+ if(round===5){
+  html=exerciseHeading('STAGE 05 · MARKET ALLOCATION WAR ROOM','Allocate finished products across channels','Kirana stores, modern trade, institutions and rural retailers have different order sizes, delivery windows and commercial terms. Decide where each litre should go.');
+  const channels=[['kirana','Kirana network','2,200 L indicative demand','High frequency · small drops',2000],['modernTrade','Modern trade','1,800 L indicative demand','Strict delivery slots · returns exposure',1600],['institutions','Institutions','1,400 L indicative demand','Bulk orders · lower unit margin',1300],['ruralRetail','Rural retail','900 L indicative demand','Longer routes · inclusion and access',700]];
+  html+='<div class="channel-allocation-board">'+channels.map(c=>'<article class="channel-allocation-card"><span>'+c[1]+'</span><b>'+c[2]+'</b><small>'+c[3]+'</small>'+exerciseInput(c[0]+'Allocation','Allocate finished litres',c[4],0,8000,50,'L')+'</article>').join('')+'</div><div class="exercise-support-row">'+exerciseInput('fefoCompliance','FEFO dispatch discipline',90,40,100,5,'%','First-Expiry-First-Out discipline across batches and channels.')+exerciseInput('coldChainCoverage','Cold-chain delivery coverage',90,40,100,5,'%','Share of deliveries with verified temperature-controlled handling.')+exerciseInput('inventoryBuffer','Inventory buffer',8,0,25,1,'%','Balance safety stock against expiry and return risk.')+exerciseInput('retailPremium','Retail price premium',3,0,12,.5,'₹ / L','Price positioning affects demand and channel acceptance.')+'</div>';
+ }
+ const commitment='<div class="decision-section-head"><div><span>ANALYTICAL FORECAST</span><h3>Predict before you commit</h3></div><small>Your forecast will be compared with the simulated outcome.</small></div><div class="prediction-grid"><label>Expected litres leaving this stage<input id="predictedOutput" type="number" min="0" max="12000" step="50" value="'+escapeHtml(state.prediction.volume??'')+'" placeholder="Your volume estimate" '+(state.submitted?'disabled':'')+' /></label><label>Expected cash impact (₹)<input id="predictedCash" type="number" min="-200000" max="200000" step="500" value="'+escapeHtml(state.prediction.cash??'')+'" placeholder="Your estimate, plus or minus" '+(state.submitted?'disabled':'')+' /></label></div><label class="rationale-label">TEAM HYPOTHESIS & RATIONALE<textarea id="teamRationale" rows="3" maxlength="1200" placeholder="Explain the bottleneck you identified, the assumptions behind your numbers, the trade-off you are accepting and why this plan is best for the cooperative." '+(state.submitted?'disabled':'')+'>'+escapeHtml(state.rationale||'')+'</textarea></label><div class="commitment-footnote">Your team must forecast the result and defend the operating logic. There is no predefined answer key.</div>';
+ let support=document.getElementById('planCommitment');if(!support){support=document.createElement('section');support.id='planCommitment';support.className='plan-commitment';host.insertAdjacentElement('afterend',support)}
+ host.innerHTML=html;support.innerHTML=commitment;
+ const lock=document.getElementById('lockBtn');if(lock)lock.disabled=state.submitted;
+ const prompts=['Negotiate the producer pool and defend the economics.','Investigate the lots and make a release decision.','Build a route plan that reconciles milk, capacity and time.','Schedule the plant around capacity, yield and cleaning.','Allocate finished goods to channels without creating stockouts or returns.'];
+ const prompt=document.getElementById('decisionPrompt');if(prompt)prompt.textContent=prompts[round-1];
+ const title=document.getElementById('roundLearningTitle');if(title)title.textContent=rounds[round-1].learningTitle;
+ const text=document.getElementById('roundLearningText');if(text)text.textContent=rounds[round-1].learning;
+ const label=document.getElementById('roundConceptLabel');if(label)label.textContent=rounds[round-1].concept;
+ const tags=document.getElementById('roundLearningTags');if(tags)tags.innerHTML=rounds[round-1].tags.map(t=>'<span>'+t+'</span>').join('');
+ updateExercisePreview();updateSupplyChainStage();
+}
+function updateExercisePreview(){
+ const el=document.getElementById('exercisePreview');if(!el)return;
+ const v=state.choices,fmt=n=>Math.round(n).toLocaleString('en-IN');
+ if(state.round===1){const total=['buffalo','smallCow','remote'].reduce((sum,k)=>sum+Number(v[k+'Litres']||0),0),bill=['buffalo','smallCow','remote'].reduce((sum,k)=>sum+Number(v[k+'Litres']||0)*Number(v[k+'Rate']||0),0);el.textContent='Planned collection: '+fmt(total)+' L · Estimated procurement bill: ₹'+fmt(bill)+'. Society capacity: '+fmt(Number(v.societyCapacity||7000))+' L. '+(total>Number(v.societyCapacity||7000)?'Warning: planned milk exceeds the receiving capacity.':'Capacity appears feasible, subject to real arrivals.')}
+ if(state.round===3){const total=['north','river','remoteRoute'].reduce((sum,k)=>sum+Number(v[k+'Volume']||0),0);el.textContent='Route allocations: '+fmt(total)+' L against '+fmt(state.chain?.milkVolume||6000)+' L available. '+(total>(state.chain?.milkVolume||6000)?'Over-allocated: some milk cannot be transported.':total<(state.chain?.milkVolume||6000)?'Unallocated milk remains at the collection network.':'All available milk is assigned.')}
+}
+function renderEvent(){
+ const title=document.getElementById('eventTitle'),text=document.getElementById('eventText');
+ if(title)title.textContent=state.event?.title||'Stage challenge';
+ if(text)text.textContent=state.event?.description||rounds[state.round-1]?.brief||'The milk journey is waiting.';
+ const a=document.getElementById('adminEvent');if(a)a.textContent=state.event?.title||'STANDBY';
+}
+function showLiveWaiting(){const lock=document.getElementById('lockBtn'),next=document.getElementById('nextRoundBtn');if(lock)lock.style.display='none';if(next)next.style.display='none';toast('Operating plan committed. Waiting for the organiser to open the next stage.')}
+function renderRoundDebrief(row){
+ const host=document.getElementById('roundDebrief');if(!host)return;
+ const r=rounds[row.round-1],pred=row.prediction||{};
+ host.style.display='block';
+ const predictedVolume=pred.volume==null||pred.volume===''?'Not entered':Number(pred.volume).toLocaleString('en-IN')+' L';
+ const predictedCash=pred.cash==null||pred.cash===''?'Not entered':'₹'+Number(pred.cash).toLocaleString('en-IN');
+ const actualForecast='Predicted output: '+predictedVolume+' · Actual output: '+Number(row.delivered).toLocaleString('en-IN')+' L. Predicted cash impact: '+predictedCash+' · Actual: ₹'+Math.round(row.profit).toLocaleString('en-IN')+'.';
+ host.innerHTML='<div class="debrief-heading"><span>STAGE '+String(row.round).padStart(2,'0')+' · LEARNING DEBRIEF</span><h3>What happened to your milk?</h3></div><div class="debrief-stats"><div><small>INPUT VOLUME</small><b>'+Number(row.collected).toLocaleString('en-IN')+' L</b></div><div><small>DELIVERED</small><b>'+Number(row.delivered).toLocaleString('en-IN')+' L</b></div><div><small>REJECTED / LOST</small><b>'+Number(row.rejected+row.spoiled).toLocaleString('en-IN')+' L</b></div><div><small>ON-TIME SERVICE</small><b>'+Number(row.onTime).toLocaleString('en-IN')+' L</b></div><div><small>OPERATING RESULT</small><b>₹'+Math.round(row.profit).toLocaleString('en-IN')+'</b></div></div><div class="debrief-lesson"><b>YOUR FORECAST VS OUTCOME</b><p>'+actualForecast+'</p></div><div class="debrief-lesson"><b>YOUR OPERATING LEVERS</b><p>'+escapeHtml((row.selectedInputs||[]).join(' · '))+'</p></div><div class="debrief-lesson"><b>YOUR OPERATING LOGIC</b><p>'+escapeHtml(row.rationale||'No rationale recorded.')+'</p></div><div class="debrief-lesson"><b>OPERATIONS LESSON</b><p>'+r.lesson+'</p></div><div class="debrief-lesson"><b>DISCUSSION QUESTION</b><p>'+r.reflection+'</p></div>';
+}
+function calculateDecision(){
+ const round=rounds[state.round-1],v=state.choices,chain=state.chain||initialChain();
+ const effects=state.event&&Number(state.event.round)===Number(state.round)?(state.event.effects||{}):{};
+ const inputMilk=Math.max(0,Number(chain.milkVolume)||0);
+ let collected=inputMilk,rejected=0,spoiled=0,delivered=0,onTime=0,profit=0,volumeAfter=0;
+ let reason=[];
+ if(effects.quality)chain.quality=clamp(chain.quality+effects.quality);
+ if(effects.cold)chain.cold=clamp(chain.cold+effects.cold);
+ if(effects.service)chain.service=clamp(chain.service+effects.service);
+ if(effects.yield)chain.yield=clamp(chain.yield+effects.yield);
+ if(effects.reliability)chain.reliability=clamp(chain.reliability+effects.reliability);
+ if(effects.waste)chain.waste=clamp(chain.waste+effects.waste,0,50);
+ if(state.round===1){
+  const planned=Number(v.milkTarget??6500),shifts=Number(v.collectionShifts??2),rate=Number(v.producerPrice??34),support=Number(v.producerServices??20000);
+  collected=clamp(planned+Number(effects.volume||0),3000,10000);
+  const shiftScore=100-Math.abs(shifts-2)*12;
+  chain.quality=clamp(chain.quality+(support/50000)*4+(shifts-1)*1.5);
+  chain.service=clamp(chain.service+(shifts-1)*5);
+  chain.reliability=clamp(chain.reliability+(shifts-1)*3);
+  state.trust=clamp(state.trust+(rate-33)*1.15+(support/10000)*1.6-Math.max(0,shifts-2)*2);
+  chain.capitalFit=clamp(chain.capitalFit-Math.abs(rate-34)*2-support/10000+4);
+  chain.riskFit=clamp(chain.riskFit+(shiftScore-80)*.12);
+  const rejectRate=clamp(1.2+Math.max(0,88-chain.quality)*.035,.5,7)/100;
+  rejected=Math.round(collected*rejectRate);
+  volumeAfter=collected-rejected;delivered=volumeAfter;chain.milkVolume=volumeAfter;
+  profit=Math.round(collected*.9-Math.abs(rate-34)*collected*.07-support*.22-6500);
+  reason=['Procurement '+collected.toLocaleString('en-IN')+' L','Producer rate ₹'+rate+'/L','Collection windows '+shifts,'Producer services ₹'+support.toLocaleString('en-IN')];
+ }
+ if(state.round===2){
+  const sample=Number(v.sampleCoverage??90),temp=Number(v.chillSetpoint??4),capacity=Number(v.bmcCapacity??7000),cleaning=Number(v.cleaningMinutes??18);
+  const capacityRatio=clamp(capacity/Math.max(1,inputMilk),0,1);
+  const tempPenalty=Math.max(0,temp-4)*1.35;
+  const samplingGap=(100-sample)*.045;
+  const sanitationPenalty=Math.max(0,15-cleaning)*.18;
+  const rejectionRate=clamp(1.1+samplingGap+tempPenalty*.25+sanitationPenalty,.5,12)/100;
+  const spoilRate=clamp(.5+Math.max(0,temp-4)*1.5+(1-capacityRatio)*8+sanitationPenalty*.4,.2,18)/100;
+  rejected=Math.round(inputMilk*rejectionRate);spoiled=Math.round(inputMilk*spoilRate);
+  delivered=Math.max(0,inputMilk-rejected-spoiled);
+  chain.quality=clamp(chain.quality+(sample-75)*.12+Math.min(8,cleaning*.22)-tempPenalty*2);
+  chain.cold=clamp(chain.cold+(capacityRatio*12)-Math.max(0,temp-4)*12+Math.max(0,4-temp)*.4);
+  chain.reliability=clamp(chain.reliability+(capacityRatio-.8)*12+(cleaning-15)*.22);
+  chain.capitalFit=clamp(chain.capitalFit-Math.max(0,capacity-inputMilk)*.0015+Math.min(8,capacityRatio*8));
+  chain.milkVolume=delivered;volumeAfter=delivered;
+  profit=Math.round(inputMilk*.65-capacity*.55-cleaning*85+(sample*22)-Math.max(0,4-temp)*100);
+  reason=['Testing coverage '+sample+'%','Chilling setpoint '+temp+'°C','BMC capacity '+capacity.toLocaleString('en-IN')+' L','Cleaning '+cleaning+' min'];
+ }
+ if(state.round===3){
+  const routes=Number(v.routeCount??3),capacity=Number(v.tankerCapacity??7000),distance=Number(v.routeDistance??45),outsourced=Number(v.outsourcedShare??30);
+  const fleetCapacity=routes*capacity,loadRatio=Math.min(1,fleetCapacity/Math.max(1,inputMilk));
+  const distancePenalty=Math.max(0,distance-60)*.12,delayPenalty=Math.max(0,distance-45)*.1;
+  const capacityLoss=clamp((1-loadRatio)*100+distancePenalty,0,45)/100;
+  const transported=Math.round(inputMilk*(1-capacityLoss));
+  const spoilRate=clamp(.5+Math.max(0,distance-45)*.035+Math.max(0,distance-60)*.06,.2,8)/100;
+  rejected=Math.max(0,inputMilk-transported);spoiled=Math.round(transported*spoilRate);
+  delivered=Math.max(0,transported-spoiled);
+  chain.service=clamp(chain.service+(loadRatio-.85)*28-distancePenalty*1.5);
+  chain.cold=clamp(chain.cold-Math.max(0,distance-50)*.15);
+  chain.reliability=clamp(chain.reliability+(routes>=2?3:-5)+(outsourced>=20&&outsourced<=60?3:-Math.abs(outsourced-40)*.035)-delayPenalty);
+  chain.capitalFit=clamp(chain.capitalFit+5-Math.abs(outsourced-35)*.12-Math.max(0,routes-4)*2);
+  chain.riskFit=clamp(chain.riskFit+(outsourced>0?2:0)-distancePenalty);
+  chain.milkVolume=delivered;volumeAfter=delivered;
+  profit=Math.round(transported*1.15-routes*distance*85-outsourced*45-4200);
+  reason=['Routes '+routes,'Fleet capacity '+fleetCapacity.toLocaleString('en-IN')+' L','Average distance '+distance+' km','Outsourced fleet '+outsourced+'%'];
+ }
+ if(state.round===4){
+  const capacity=Number(v.plantCapacity??7000),util=Number(v.lineUtilisation??82),maintenance=Number(v.maintenanceHours??5),liquid=Number(v.liquidShare??70);
+  const processed=Math.min(inputMilk,capacity),capacityGap=Math.max(0,inputMilk-capacity);
+  const utilisationFit=100-Math.abs(util-82)*.45-Math.max(0,util-88)*.65;
+  const maintenanceFit=100-Math.max(0,4-maintenance)*5-Math.max(0,maintenance-8)*2;
+  const processYield=clamp(96-Math.abs(util-82)*.08-Math.max(0,4-maintenance)*.28,82,98);
+  const processLoss=Math.round(processed*(100-processYield)/100);
+  rejected=capacityGap;spoiled=processLoss;delivered=Math.max(0,processed-processLoss);
+  chain.yield=clamp(chain.yield+(processYield-92)*.45);
+  chain.reliability=clamp(chain.reliability+(maintenanceFit-80)*.15+(utilisationFit-80)*.12);
+  chain.quality=clamp(chain.quality+(maintenance>=3?2:-5));
+  chain.marketFit=clamp(chain.marketFit+5-Math.abs(liquid-70)*.32);
+  chain.liquidShare=liquid;
+  chain.capitalFit=clamp(chain.capitalFit+5-Math.abs(util-82)*.25-Math.max(0,capacity-inputMilk)*.0008);
+  chain.milkVolume=delivered;volumeAfter=delivered;
+  profit=Math.round(processed*3.25-maintenance*650-Math.abs(util-82)*180-capacity*.3-5000);
+  reason=['Plant capacity '+capacity.toLocaleString('en-IN')+' L','Line utilisation '+util+'%','Maintenance '+maintenance+' h','Liquid milk mix '+liquid+'%'];
+ }
+ if(state.round===5){
+  const forecast=Number(v.demandForecast??6500),fefo=Number(v.fefoDiscipline??90),coldCoverage=Number(v.coldCoverage??90),buffer=Number(v.inventoryBuffer??8),premium=Number(v.retailPremium??3);
+  const priceDemandFactor=clamp(1-Math.max(0,premium-3)*.018,.78,1.05);
+  const realisedDemand=Math.round(forecast*priceDemandFactor);
+  delivered=Math.min(inputMilk,realisedDemand);
+  const unmet=Math.max(0,realisedDemand-delivered),excess=Math.max(0,inputMilk-delivered);
+  spoiled=Math.round(excess*(1-(fefo/100)*.72)+excess*Math.max(0,buffer-10)*.006);
+  const coldLoss=clamp((100-coldCoverage)*.035,0,8);
+  chain.service=clamp((realisedDemand?delivered/realisedDemand*100:100)-unmet/Math.max(1,realisedDemand)*8);
+  chain.cold=clamp(chain.cold+(coldCoverage-85)*.18-coldLoss);
+  chain.waste=clamp(chain.waste+(excess/Math.max(1,inputMilk))*100*.5+(100-fefo)*.035+Math.max(0,buffer-10)*.18,0,50);
+  chain.marketFit=clamp(chain.marketFit+12-Math.abs(forecast-inputMilk)*.012-Math.abs(premium-3)*1.5-Math.max(0,buffer-12)*.4);
+  chain.riskFit=clamp(chain.riskFit+(fefo-75)*.08+(coldCoverage-80)*.08-Math.max(0,buffer-15)*.3);
+  chain.milkVolume=delivered;volumeAfter=delivered;chain.totalDelivered=delivered;
+  profit=Math.round(delivered*(7+premium)-spoiled*4-coldCoverage*55-buffer*210-9000);
+  reason=['Demand forecast '+forecast.toLocaleString('en-IN')+' L','FEFO compliance '+fefo+'%','Cold-chain coverage '+coldCoverage+'%','Inventory buffer '+buffer+'%','Retail premium ₹'+premium+'/L'];
+ }
+ if(effects.cash)profit+=effects.cash;
+ if(state.round===1){chain.totalCollected=collected;chain.totalRejected=rejected+Number(chain.totalRejected||0)}
+ else{chain.totalRejected=Number(chain.totalRejected||0)+rejected}
+ chain.totalSpoiled=Number(chain.totalSpoiled||0)+spoiled;
+ onTime=Math.round(delivered*chain.service/100);
+ state.cash=Math.max(0,state.cash+profit);
+ const prediction={volume:state.prediction.volume===''?null:Number(state.prediction.volume),cash:state.prediction.cash===''?null:Number(state.prediction.cash)};
+ const final=calculateFinalPerformance();
+ return{round:state.round,collected,delivered,rejected,spoiled,onTime,profit,event:state.event?.title||'Normal operations',concept:round.concept,selectedInputs:reason,inputs:{...v},rationale:state.rationale||'',prediction,lesson:round.lesson,opsScore:final.opsScore,strategyScore:final.strategyScore,cpi:final.cpi,metrics:{quality:chain.quality,cold:chain.cold,service:chain.service,yield:chain.yield,reliability:chain.reliability,waste:chain.waste,capitalFit:chain.capitalFit,marketFit:chain.marketFit,riskFit:chain.riskFit},chain:{...chain}};
+}
+async function submitDecision(){
+ if(state.submitted){toast('Your operating plan is already committed for this stage.');return}
+ const rationale=(document.getElementById('teamRationale')?.value||'').trim();
+ const forecastVolume=document.getElementById('predictedOutput')?.value??'';
+ const forecastCash=document.getElementById('predictedCash')?.value??'';
+ if(rationale.length<25){toast('Add a short team rationale of at least 25 characters before committing.');return}
+ if(forecastVolume===''||forecastCash===''){toast('Enter your predicted output and cash impact before committing.');return}
+ state.rationale=rationale;state.prediction={volume:forecastVolume,cash:forecastCash};
+ const rollback={cash:state.cash,trust:state.trust,chain:JSON.parse(JSON.stringify(state.chain)),ledger:state.ledger.slice()};
+ const row=calculateDecision();state.ledger.push(row);state.submitted=true;state.lastRoundRecord=row;
+ const score=calculateFinalPerformance().cpi;
+ render();renderRoundDebrief(row);clearInterval(window.tick);
+ if(liveReady()&&state.teamId){
+  const saved=await getTeamDecisions();
+  const decisions={...saved,[String(state.round)]:{...row,submitted:true,inputs:{...state.choices},choices:{...state.choices},rationale:state.rationale,prediction:state.prediction},ledger:state.ledger,chain:state.chain};
+  const {error}=await db.from('teams').update({cash:state.cash,trust:state.trust,score,decisions}).eq('id',state.teamId);
+  if(error){state.cash=rollback.cash;state.trust=rollback.trust;state.chain=rollback.chain;state.ledger=rollback.ledger;state.submitted=false;state.lastRoundRecord=null;render();renderRoundControls();toast('Could not save operating plan: '+error.message);return}
+  showLiveWaiting();await refreshLeaderboard();
+ }else{
+  const lock=document.getElementById('lockBtn'),next=document.getElementById('nextRoundBtn');if(lock)lock.style.display='none';if(next)next.style.display='block';
+  toast('Stage '+state.round+' complete. Review your forecast accuracy and learning debrief.');
+ }
+}
+async function getTeamDecisions(){if(!liveReady()||!state.teamId)return{};const {data}=await db.from('teams').select('decisions').eq('id',state.teamId).single();return data?.decisions||{}}
+async function nextRound(){
+ if(liveReady()){if(state.role!=='admin'){toast('The organiser controls the shared stage. Wait for the next stage.');return}return advanceLiveRound()}
+ if(!state.submitted){toast('Commit your operating plan before proceeding.');return}
+ if(state.round>=5){showFinalResults();return}
+ state.round++;state.submitted=false;state.choices={};state.rationale='';state.prediction={volume:'',cash:''};state.lastRoundRecord=null;state.event=null;document.getElementById('lockBtn').style.display='block';document.getElementById('nextRoundBtn').style.display='none';
+ const debrief=document.getElementById('roundDebrief');if(debrief)debrief.style.display='none';
+ renderEvent();render();renderRoundControls();startTimer();toast('Stage '+String(state.round).padStart(2,'0')+' opened.');
+}
+async function advanceLiveRound(){
+ if(!liveReady()||!state.sessionId)return;
+ if(state.round>=5){const {error}=await db.from('game_sessions').update({status:'finished'}).eq('id',state.sessionId);if(error){toast('Could not close the room: '+error.message);return}clearInterval(window.tick);go('admin');await renderOrganiserPerformanceDashboard();toast('Simulation complete. Team performance dashboard is ready.');return}
+ const next=state.round+1;
+ const {error}=await db.from('game_sessions').update({round:next,event:null,status:'live'}).eq('id',state.sessionId);
+ if(error)toast('Could not advance: '+error.message);else toast('Room advanced to stage '+String(next).padStart(2,'0'));
+}
+function render(){
+ const r=rounds[state.round-1]||rounds[0],chain=state.chain||initialChain();
+ const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
+ set('roundEyebrow',r.eyebrow);set('roundTitle',r.title);set('briefTitle',r.concept);set('briefText',r.brief);
+ set('cash','₹'+Math.round(state.cash).toLocaleString('en-IN'));set('trust',Math.round(state.trust));
+ set('rank',state.rank||'—');set('adminRound',String(state.round).padStart(2,'0'));
+ set('milk',Math.round(chain.milkVolume).toLocaleString('en-IN')+' L');set('qualityKpi',Math.round(chain.quality)+' / 100');set('coldKpi',Math.round(chain.cold)+' / 100');
+ const capacity=document.getElementById('capacity');if(capacity)capacity.textContent='BMC / stage-specific';
+ const ledger=document.getElementById('ledgerRows');if(ledger)ledger.innerHTML=state.ledger.map(x=>'<div class="ledger-entry"><div class="ledger-row"><span>STAGE '+x.round+'</span><span>'+Number(x.collected).toLocaleString('en-IN')+' L</span><span>'+Number(x.delivered).toLocaleString('en-IN')+' L</span><span>'+Number(x.rejected).toLocaleString('en-IN')+' L</span><span>₹'+Math.round(x.profit).toLocaleString('en-IN')+'</span></div><div class="ledger-learning-row"><b>'+escapeHtml(x.concept||'OPERATIONS STAGE')+'</b><p>'+escapeHtml(x.lesson||'Stage learning recorded.')+'</p></div></div>').join('');
+ updateSupplyChainStage();
+}
+function startTimer(){let s=300;clearInterval(window.tick);const timer=document.getElementById('timer');if(timer)timer.textContent='05:00';window.tick=setInterval(()=>{s--;if(timer)timer.textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(s<=0){clearInterval(window.tick);if(!state.submitted)submitDecision()}},1000)}
+function calculateFinalPerformance(chainArg,cashArg,trustArg){
+ const chain=chainArg||state.chain||initialChain(),cash=cashArg==null?state.cash:cashArg,trust=trustArg==null?state.trust:trustArg;
+ const operationalMetrics=[
+  ['Milk quality & acceptance',clamp(Math.round(chain.quality)),12,'operations'],
+  ['Cold-chain integrity',clamp(Math.round(chain.cold)),12,'operations'],
+  ['On-time service',clamp(Math.round(chain.service)),12,'operations'],
+  ['Processing yield & waste',clamp(Math.round(chain.yield*.7+(100-chain.waste)*.3)),12,'operations'],
+  ['Asset and network reliability',clamp(Math.round(chain.reliability)),12,'operations']
+ ];
+ const financial=clamp(Math.round(70+(cash-INITIAL_CASH)/25000));
+ const strategicMetrics=[
+  ['Producer and channel value',clamp(Math.round(trust)),10,'strategy'],
+  ['Unit economics',financial,10,'strategy'],
+  ['Capacity and capital alignment',clamp(Math.round(chain.capitalFit)),8,'strategy'],
+  ['Market and product fit',clamp(Math.round(chain.marketFit)),7,'strategy'],
+  ['Risk and resilience',clamp(Math.round(chain.riskFit*.65+chain.reliability*.2+chain.cold*.15)),5,'strategy']
+ ];
+ const metrics=[...operationalMetrics,...strategicMetrics];
+ const operationsPoints=operationalMetrics.reduce((sum,m)=>sum+m[1]*m[2],0);
+ const strategyPoints=strategicMetrics.reduce((sum,m)=>sum+m[1]*m[2],0);
+ const opsScore=Math.round(operationsPoints/60),strategyScore=Math.round(strategyPoints/40);
+ const cpi=Math.round(opsScore*.6+strategyScore*.4);
+ return{metrics,cpi,opsScore,strategyScore,totalDelivered:chain.totalDelivered||0,totalCollected:chain.totalCollected||0,totalRejected:chain.totalRejected||0,totalSpoiled:chain.totalSpoiled||0,farmer:trust,chain:{...chain}};
+}
+function calculateStoredTeamPerformance(team){
+ const decisions=team.decisions||{},ledger=Array.isArray(decisions.ledger)?decisions.ledger:[1,2,3,4,5].map(r=>decisions[String(r)]).filter(x=>x&&typeof x.profit==='number');
+ const chain=decisions.chain||initialChain();
+ if(!chain.totalDelivered){chain.totalDelivered=ledger.reduce((sum,x)=>sum+(Number(x.round)===5?Number(x.delivered||0):0),0);chain.totalCollected=ledger.reduce((sum,x)=>sum+(Number(x.round)===1?Number(x.collected||0):0),0);chain.totalRejected=ledger.reduce((sum,x)=>sum+Number(x.rejected||0),0);chain.totalSpoiled=ledger.reduce((sum,x)=>sum+Number(x.spoiled||0),0)}
+ const perf=calculateFinalPerformance(chain,Number(team.cash||INITIAL_CASH),Number(team.trust||76));
+ return{ledger,roundsDone:ledger.length,totalProfit:ledger.reduce((sum,x)=>sum+Number(x.profit||0),0),totalCollected:perf.totalCollected,totalDelivered:perf.totalDelivered,totalRejected:perf.totalRejected,metrics:perf.metrics,cpi:perf.cpi,opsScore:perf.opsScore,strategyScore:perf.strategyScore,finalCash:Number(team.cash||0),trust:Number(team.trust||0),quality:chain.quality,cold:chain.cold,service:chain.service,waste:chain.waste};
+}
+async function renderOrganiserPerformanceDashboard(){
+ if(!liveReady()||!state.sessionId){toast('Connect the organiser to a live room first.');return}
+ const panel=document.getElementById('organiserPerformanceDashboard');
+ if(!panel)return;
+ panel.style.display='block';
+ const {data,error}=await db.from('teams').select('id,name,members,cash,trust,score,alive,decisions,created_at').eq('session_id',state.sessionId);
+ if(error){toast('Could not load team performance: '+error.message);return}
+ const teams=(data||[]).map(team=>({...team,performance:calculateStoredTeamPerformance(team)})).sort((a,b)=>b.performance.cpi-a.performance.cpi);
+ const complete=teams.filter(t=>t.performance.roundsDone===5).length;
+ document.getElementById('organiserDashboardMeta').textContent=teams.length+' teams · '+complete+' completed all 5 rounds';
+ const average=teams.length?Math.round(teams.reduce((s,t)=>s+t.performance.cpi,0)/teams.length):0;
+ const best=teams[0];
+ document.getElementById('organiserPerformanceSummary').innerHTML=[
+  ['REGISTERED TEAMS',teams.length],['FIVE-ROUND COMPLETIONS',complete],['AVERAGE FINAL CPI',average],['TOP TEAM',best?escapeHtml(best.name)+' · '+best.performance.cpi:'—']
+ ].map(x=>'<div class="admin-stat"><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join('');
+ const container=document.getElementById('organiserTeamPerformanceCards');
+ if(!teams.length){container.innerHTML='<p class="muted">No teams have registered in this room yet.</p>';return}
+ container.innerHTML=teams.map((team,index)=>{
+  const p=team.performance;
+  const metricHtml=p.metrics.map(m=>'<div class="team-metric-row"><span>'+m[0]+'</span><div class="perf-bar"><div class="perf-fill" style="width:'+m[1]+'%"></div></div><b>'+m[1]+'</b></div>').join('');
+  const roundHtml=[1,2,3,4,5].map(r=>{
+   const row=p.ledger.find(x=>Number(x.round)===r)||team.decisions[String(r)];
+   return '<div class="team-round-cell"><small>ROUND '+r+'</small><b>'+(row&&typeof row.profit==='number'?'₹'+Math.round(row.profit).toLocaleString('en-IN'):'—')+'</b><span>'+(row&&row.delivered!=null?Number(row.delivered).toLocaleString('en-IN')+' L delivered':'Not submitted')+'</span></div>';
+  }).join('');
+  return '<article class="team-performance-card"><div class="team-performance-head"><div><span class="team-position">#'+(index+1)+' · '+(team.alive===false?'ELIMINATED':'FINAL STANDING')+'</span><h4>'+escapeHtml(team.name)+'</h4><small>'+escapeHtml(team.members||'Team members not specified')+'</small></div><div class="team-final-cpi"><small>FINAL CPI</small><b>'+p.cpi+'</b><span>/ 100</span></div></div><div class="team-outcome-strip"><div><small>FINAL CASH</small><b>₹'+Math.round(p.finalCash).toLocaleString('en-IN')+'</b></div><div><small>MILK DELIVERED</small><b>'+p.totalDelivered.toLocaleString('en-IN')+' L</b></div><div><small>FARMER TRUST</small><b>'+Math.round(p.trust)+'/100</b></div><div><small>ROUNDS</small><b>'+p.roundsDone+'/5</b></div></div><div class="team-score-split"><div><span>OPERATIONS · 60%</span><b>'+p.opsScore+'/100</b></div><div><span>STRATEGY · 40%</span><b>'+p.strategyScore+'/100</b></div></div><div class="team-metric-list">'+metricHtml+'</div><div class="team-rounds"><strong>ROUND-BY-ROUND EXECUTION</strong><div>'+roundHtml+'</div></div><div class="team-total-line"><span>Total operating profit across submitted rounds</span><b>₹'+Math.round(p.totalProfit).toLocaleString('en-IN')+'</b></div></article>';
+ }).join('');
+}
+function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+async function showFinalResults(){
+ const result=calculateFinalPerformance();state.finalCpi=result.cpi;
+ const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
+ set('finalCpi',result.cpi);set('finalCash','₹'+Math.round(state.cash).toLocaleString('en-IN'));set('finalDelivered',result.totalDelivered.toLocaleString('en-IN')+' L');set('finalTrust',result.farmer);
+ set('resultsTitle',result.cpi>=85?'A resilient cooperative, end to end.':result.cpi>=70?'A workable chain with improvement opportunities.':'The chain exposed important operating gaps.');
+ set('closureTitle',result.cpi>=85?'You protected the milk journey.':result.cpi>=70?'You balanced the chain under pressure.':'The journey revealed where the system breaks.');
+ const metrics=document.getElementById('performanceMetrics');
+ if(metrics)metrics.innerHTML=result.metrics.map(m=>'<div class="perf-row"><div class="perf-name">'+m[0]+'</div><div class="perf-bar"><div class="perf-fill" style="width:'+m[1]+'%"></div></div><div class="perf-value">'+m[1]+' <span>/ 100</span></div></div>').join('');
+ const split=document.getElementById('scoreSplit');
+ if(split)split.innerHTML='<div class="score-split-item"><span>OPERATIONS · 60%</span><b>'+result.opsScore+'/100</b><div class="perf-bar"><div class="perf-fill" style="width:'+result.opsScore+'%"></div></div></div><div class="score-split-item"><span>STRATEGY · 40%</span><b>'+result.strategyScore+'/100</b><div class="perf-bar"><div class="perf-fill strategy-fill" style="width:'+result.strategyScore+'%"></div></div></div>';
+ const debrief=document.getElementById('closureText');if(debrief)debrief.textContent='Across five connected stages, your team managed farmer incentives, milk quality and chilling, route design, plant capacity and market fulfilment. You delivered '+result.totalDelivered.toLocaleString('en-IN')+' litres from '+result.totalCollected.toLocaleString('en-IN')+' litres collected, with '+result.totalSpoiled.toLocaleString('en-IN')+' litres spoiled. The final index is 60% operations and 40% strategy.';
+ await refreshLeaderboard();go('results');
+}
+async function createLiveRoom(){
+ if(!liveReady()){toast('Configure Supabase URL and publishable key in app.js first.');return}
+ const code=(document.getElementById('adminCode').value||'IRMA-RM-01').trim().toUpperCase();
+ const {data,error}=await db.from('game_sessions').insert({code,round:1,status:'live',event:null,settings:{competition:'Milk Route',version:'5.0',model:'Indian dairy operations 60 strategy 40 simulation',startingMilkLitres:6000,startingCapital:INITIAL_CASH}}).select().single();
+ if(error){toast('Could not create room: '+error.message);return}
+ state.sessionId=data.id;state.sessionCode=code;state.round=1;state.event=data.event;state.role='admin';subscribeLive();renderEvent();refreshDisruptionPicker();render();toast('LIVE ROOM '+code+' CREATED');document.getElementById('adminRoomCode').textContent=code;go('admin')
+}
+async function connectAdmin(){
+ if(!liveReady()){toast('Configure Supabase first.');return}
+ const code=(document.getElementById('adminCode').value||'IRMA-RM-01').trim().toUpperCase();const {data,error}=await db.from('game_sessions').select('*').eq('code',code).maybeSingle();if(error||!data){toast('Room not found. Create it first.');return}
+ state.sessionId=data.id;state.sessionCode=code;state.round=data.round;state.event=data.event;state.role='admin';subscribeLive();renderEvent();refreshDisruptionPicker();render();document.getElementById('adminRoomCode').textContent=code;await refreshLeaderboard();toast('Connected to live room '+code);go('admin')
+}
+function endGame(){clearInterval(window.tick);if(state.round>=5&&state.submitted)showFinalResults();else{go('landing');toast('Simulation exited.')}}
+function resetDemo(){location.reload()}
+function toast(t){const el=document.getElementById('toast');if(!el)return;el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}
+
+function updateSupplyChainStage(){
+ const round=rounds[state.round-1]||rounds[0];
+ const title=document.getElementById('chainStageTitle');if(title)title.textContent=['FARM GATE · PROCUREMENT','VILLAGE SOCIETY · TEST & CHILL','MILK ROUTE · TANKER LOGISTICS','DAIRY PLANT · PROCESSING','DISTRIBUTOR · RETAIL MARKET'][state.round-1];
+ const note=document.getElementById('chainStageNote');if(note)note.textContent=round.concept+' · '+round.learningTitle;
+ const steps=document.querySelectorAll('#chainStageSteps span');steps.forEach((step,index)=>{step.classList.toggle('active',index===state.round-1);step.classList.toggle('complete',index<state.round-1)});
+ if(window.supplyChain3DUpdate)window.supplyChain3DUpdate(state.round);
+}
+function initSupplyChain3D(){
+ const canvas=document.getElementById('supplyChain3d');
+ if(!canvas||!window.THREE||canvas.dataset.ready==='1')return;
+ const THREE=window.THREE;
+ try{
+  const scene=new THREE.Scene();scene.background=new THREE.Color(0x101913);scene.fog=new THREE.Fog(0x101913,35,70);
+  const camera=new THREE.PerspectiveCamera(34,1,.1,100);camera.position.set(0,18,31);camera.lookAt(0,1,0);
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  scene.add(new THREE.HemisphereLight(0xe9f3dc,0x314235,2));
+  const sun=new THREE.DirectionalLight(0xfff0c9,2.4);sun.position.set(-10,20,14);sun.castShadow=true;scene.add(sun);
+  const mat=(color,roughness=.8,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+  const green=mat(0x456a42),darkGreen=mat(0x28452e),wood=mat(0x79563c),cream=mat(0xe8e1c9),white=mat(0xf1f0e9),black=mat(0x222725),steel=mat(0xb8c3c4,.35,.72),blue=mat(0x477b9b),red=mat(0xb65a3d),roadMat=mat(0x333b39),yellow=mat(0xd9bf57);
+  const ground=new THREE.Mesh(new THREE.BoxGeometry(32,.3,13),green);ground.position.y=-.25;ground.receiveShadow=true;scene.add(ground);
+  const road=new THREE.Mesh(new THREE.BoxGeometry(29,.08,2.2),roadMat);road.position.set(0,-.04,3.2);scene.add(road);
+  for(let x=-13;x<14;x+=2.3){const dash=new THREE.Mesh(new THREE.BoxGeometry(1.1,.03,.06),yellow);dash.position.set(x,.02,3.2);scene.add(dash)}
+  const stations=[];
+  function box(parent,x,y,z,w,h,d,material){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+  function cylinder(parent,x,y,z,r1,r2,h,material,segments=24){const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,segments),material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+  function station(x,z,label,color){
+   const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+   const pad=new THREE.Mesh(new THREE.CylinderGeometry(1.45,1.45,.14,36),mat(color));pad.position.y=.03;g.add(pad);
+   const beacon=new THREE.Mesh(new THREE.SphereGeometry(.22,20,20),mat(color,.3,.2));beacon.position.y=2.6;g.add(beacon);
+   stations.push({group:g,beacon,base:color,label});return g;
+  }
+  // 01 FARM: dairy shed, feed stacks, water trough and two detailed stylised cows.
+  const farm=station(-12,-1.35,'FARM',0xa9b56c);
+  box(farm,0,.95,0,3.2,1.8,2.2,wood);const roof=new THREE.Mesh(new THREE.ConeGeometry(2.5,1.45,4),red);roof.rotation.y=Math.PI/4;roof.position.set(0,2.55,0);farm.add(roof);
+  box(farm,-1.55,.9,0,.16,1.5,1.9,black);box(farm,1.55,.9,0,.16,1.5,1.9,black);
+  cylinder(farm,-1.5,.4,1.35,.32,.32,.55,yellow);cylinder(farm,-.7,.4,1.35,.32,.32,.55,yellow);
+  function cow(parent,x,z,scale=1){
+   const c=new THREE.Group();c.position.set(x,.32,z);c.scale.setScalar(scale);parent.add(c);
+   const body=new THREE.Mesh(new THREE.SphereGeometry(.68,24,18),white);body.scale.set(1.25,.75,.7);body.castShadow=true;c.add(body);
+   const patch1=new THREE.Mesh(new THREE.SphereGeometry(.3,16,12),black);patch1.position.set(-.25,.18,.42);patch1.scale.set(1,.8,.25);c.add(patch1);
+   const patch2=patch1.clone();patch2.position.set(.48,-.06,-.35);c.add(patch2);
+   const head=new THREE.Mesh(new THREE.SphereGeometry(.34,20,16),white);head.position.set(.88,.22,0);head.castShadow=true;c.add(head);
+   const muzzle=new THREE.Mesh(new THREE.SphereGeometry(.19,16,12),red);muzzle.position.set(1.12,.12,0);c.add(muzzle);
+   for(const zz of [-.2,.2]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.045,10,8),black);eye.position.set(.98,.35,zz);c.add(eye);const horn=new THREE.Mesh(new THREE.ConeGeometry(.07,.28,8),yellow);horn.position.set(.76,.57,zz);horn.rotation.z=-.35;c.add(horn)}
+   for(const xx of [-.48,.48])for(const zz of [-.34,.34]){const leg=new THREE.Mesh(new THREE.CylinderGeometry(.07,.09,.48,10),black);leg.position.set(xx,-.38,zz);leg.castShadow=true;c.add(leg)}
+   const udder=new THREE.Mesh(new THREE.SphereGeometry(.2,14,10),red);udder.position.set(-.18,-.35,0);c.add(udder);return c;
+  }
+  const cow1=cow(farm,-.8,-.95,.85),cow2=cow(farm,.95,-.92,.72);cow2.rotation.y=Math.PI;
+  // 02 VILLAGE COOPERATIVE: weighing and milk collection counter.
+  const society=station(-6,-1.35,'SOCIETY',0xd0a45e);
+  box(society,0,.8,0,2.8,1.5,2.1,cream);box(society,0,1.65,0,3,.18,2.3,red);box(society,0,.7,1.08,.85,.9,.08,wood);
+  for(let x=-.9;x<=.9;x+=.6){cylinder(society,x,.42,-1.25,.18,.18,.6,steel);cylinder(society,x,.76,-1.25,.2,.2,.1,steel)}
+  // 03 CHILLING: stainless bulk milk coolers and refrigeration equipment.
+  const chill=station(0,-1.35,'CHILLING',0x63b8c1);
+  for(let x of [-.75,.75]){cylinder(chill,x,1.05,0,.58,.58,1.65,steel,32);const lid=new THREE.Mesh(new THREE.CylinderGeometry(.59,.59,.1,32),white);lid.position.set(x,1.9,0);chill.add(lid);cylinder(chill,x,.21,0,.07,.07,.3,black)}
+  box(chill,0,.6,-.95,1.7,1.1,.45,blue);
+  // 04 PROCESSING PLANT: receiving bay, production hall, silos and stack.
+  const plant=station(6,-1.35,'PLANT',0xc4a56d);
+  box(plant,0,1.15,0,3.4,2.3,2.9,cream);box(plant,0,2.35,0,3.7,.18,3.1,blue);
+  for(let x of [-1.05,0,1.05])cylinder(plant,x,2.8,-.7,.32,.32,1.3,steel,24);
+  const stack=cylinder(plant,1.25,2.35,1.1,.18,.18,2.2,red);stack.position.y=2.35;
+  // 05 MARKET: distributor warehouse and a chilled retail counter.
+  const market=station(12,-1.35,'MARKET',0xd5a56f);
+  box(market,0,.85,0,3.3,1.7,2.6,red);box(market,0,1.8,0,3.5,.18,2.8,cream);box(market,0,.75,1.34,1.1,1.2,.08,black);
+  for(let x=-.95;x<=.95;x+=.63)for(let z of [-.7,.7])box(market,x,.3,z,.38,.55,.38,cream);
+  // Milk tanker truck on the road. It continuously travels through the five nodes.
+  const truck=new THREE.Group();scene.add(truck);
+  box(truck,-.3,.55,0,2.4,.45,.9,black);box(truck,.65,.95,0,.85,1.15,.82,blue);
+  const cabinGlass=box(truck,.68,1.08,.43,.48,.48,.04,mat(0x9ac7d2,.2,.1));cabinGlass.rotation.y=0;
+  const tank=cylinder(truck,-.55,1.12,0,.52,.52,1.55,steel,32);tank.rotation.z=Math.PI/2;tank.scale.x=1.25;
+  for(const x of [-1,.75])for(const z of [-.53,.53]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.16,20),black);wheel.rotation.x=Math.PI/2;wheel.position.set(x,.3,z);wheel.castShadow=true;truck.add(wheel);truck.userData.wheels=(truck.userData.wheels||[]).concat(wheel)}
+  const arrow=new THREE.Mesh(new THREE.ConeGeometry(.18,.5,12),yellow);arrow.rotation.z=-Math.PI/2;arrow.position.set(1.25,1.05,0);truck.add(arrow);
+  const ambientParticles=new THREE.Group();scene.add(ambientParticles);
+  for(let i=0;i<28;i++){const p=new THREE.Mesh(new THREE.SphereGeometry(.035,6,6),mat(0xe6e8c8));p.position.set(-14+Math.random()*28,.3+Math.random()*2,-5+Math.random()*8);ambientParticles.add(p)}
+  const targetColors=[0xcce06c,0xe2b977,0x69c7d0,0xd1b171,0xe6ba76];
+  let lastWidth=0,lastHeight=0,truckStartX=-12,truckTargetX=-12,truckMotionStarted=0;
+  const stageTruckPositions=[-12,0,3,6,12];
+  truck.position.set(-12,.02,3.2);
+  function updateStage(n){
+   const activeStations=n===2?[1,2]:n===3?[]:[n===1?0:n===4?3:4];
+   stations.forEach((st,index)=>{const active=activeStations.includes(index);st.beacon.material.color.setHex(active?targetColors[index]:0x59645b);st.group.scale.setScalar(active?1.12:1);st.beacon.scale.setScalar(active?1.5:1)});
+   const routeActive=n===3;roadMat.emissive.setHex(routeActive?0x314d25:0x000000);roadMat.emissiveIntensity=routeActive?.7:0;
+   truckStartX=truck.position.x;truckTargetX=stageTruckPositions[n-1]??-12;truckMotionStarted=performance.now();
+   truck.scale.setScalar(routeActive?1.12:1);arrow.material.color.setHex(routeActive?0xd8ff4f:0xd9bf57);
+  }
+  function resize(){const w=canvas.clientWidth||900,h=canvas.clientHeight||300;if(w===lastWidth&&h===lastHeight)return;lastWidth=w;lastHeight=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+  const animate=now=>{
+   requestAnimationFrame(animate);resize();
+   if(truckMotionStarted){
+    const progress=Math.min(1,(now-truckMotionStarted)/1300),eased=progress*progress*(3-2*progress);
+    truck.position.x=truckStartX+(truckTargetX-truckStartX)*eased;
+    (truck.userData.wheels||[]).forEach(w=>{w.rotation.z=progress<1?eased*2.8:0});
+    if(progress>=1){truck.position.x=truckTargetX;truckMotionStarted=0;(truck.userData.wheels||[]).forEach(w=>w.rotation.z=0)}
+   }
+   renderer.render(scene,camera);
+  };
+  canvas.dataset.ready='1';window.supplyChain3DUpdate=updateStage;updateStage(state.round||1);resize();requestAnimationFrame(animate);
+ }catch(error){console.warn('3D supply-chain scene unavailable:',error);canvas.parentElement.classList.add('scene-fallback')}
+}
+
 initLive();render();renderRoundControls();initSupplyChain3D();
