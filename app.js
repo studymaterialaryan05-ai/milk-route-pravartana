@@ -109,7 +109,7 @@ async function joinLiveRoom(){
  if(existing.data){
   state.teamId=existing.data.id;state.cash=Number(existing.data.cash);state.trust=Number(existing.data.trust);
   const saved=existing.data.decisions||{};state.submitted=Boolean(saved[String(state.round)]?.submitted);
-  state.ledger=Array.isArray(saved.ledger)?saved.ledger:[];state.chain=saved.chain||initialChain();
+  state.ledger=Array.isArray(saved.ledger)?saved.ledger:[];state.chain=saved.chain||initialChain();state.choices=saved[String(state.round)]?.choices||{};
  }else{
   state.cash=INITIAL_CASH;state.trust=76;state.ledger=[];state.chain=initialChain();state.submitted=false;
   const ins=await db.from('teams').insert({session_id:data.id,name:state.team,members:state.members,cash:INITIAL_CASH,trust:76,decisions:{ledger:[],chain:state.chain}}).select().single();
@@ -163,7 +163,7 @@ document.addEventListener('click',e=>{
  state.choices[key]=choice;
  document.querySelectorAll('[data-decision-key="'+key+'"]').forEach(button=>button.classList.toggle('selected',button.dataset.optionId===choice));
 });
-function pickEvent(){return JSON.parse(JSON.stringify(eventProfiles[state.round]||eventProfiles[1])[0])}
+function pickEvent(){return JSON.parse(JSON.stringify((eventProfiles[state.round]||eventProfiles[1])[0]))}
 async function triggerEvent(){
  const picked=pickEvent();state.event=picked;renderEvent();
  if(liveReady()&&state.sessionId){const {error}=await db.from('game_sessions').update({event:picked}).eq('id',state.sessionId);if(error)toast('Event sync failed: '+error.message);else toast('LIVE DISRUPTION: '+picked.title)}
@@ -234,6 +234,7 @@ function calculateDecision(){
 }
 async function submitDecision(){
  if(state.submitted){toast('Your operating plan is already committed for this stage.');return}
+ const rollback={cash:state.cash,trust:state.trust,chain:JSON.parse(JSON.stringify(state.chain)),ledger:state.ledger.slice()};
  const row=calculateDecision();state.ledger.push(row);state.submitted=true;
  const score=calculateFinalPerformance().cpi;
  render();renderRoundDebrief(row);clearInterval(window.tick);
@@ -241,7 +242,7 @@ async function submitDecision(){
   const saved=await getTeamDecisions();
   const decisions={...saved,[String(state.round)]:{...row,submitted:true,choices:{...state.choices}},ledger:state.ledger,chain:state.chain};
   const {error}=await db.from('teams').update({cash:state.cash,trust:state.trust,score,decisions}).eq('id',state.teamId);
-  if(error){state.submitted=false;toast('Could not save operating plan: '+error.message);return}
+  if(error){state.cash=rollback.cash;state.trust=rollback.trust;state.chain=rollback.chain;state.ledger=rollback.ledger;state.submitted=false;render();toast('Could not save operating plan: '+error.message);return}
   showLiveWaiting();await refreshLeaderboard();
  }else{
   const lock=document.getElementById('lockBtn'),next=document.getElementById('nextRoundBtn');if(lock)lock.style.display='none';if(next)next.style.display='block';
