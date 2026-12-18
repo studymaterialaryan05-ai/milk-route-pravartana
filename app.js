@@ -52,7 +52,7 @@ function handleSession(row){
  if(!row)return;
  const previous=state.round;state.round=row.round;state.event=row.event;
  if(previous!==state.round){state.submitted=false;document.getElementById('lockBtn').style.display='block';document.getElementById('nextRoundBtn').style.display='none';startTimer();toast('Organiser opened Round '+String(state.round).padStart(2,'0'))}
- if(row.status==='finished'){showFinalResults()}
+ if(row.status==='finished'){showFinalResults();if(state.role==='admin')renderOrganiserPerformanceDashboard()}
  renderEvent();render()
 }
 async function refreshLeaderboard(){
@@ -105,6 +105,56 @@ async function advanceLiveRound(){
 function render(){const r=rounds[state.round-1]||rounds[0];document.getElementById('roundEyebrow').textContent=r.eyebrow;document.getElementById('roundTitle').textContent=r.title;document.getElementById('briefTitle').textContent='Village cooperative · Period '+state.round;document.getElementById('briefText').textContent=r.brief;document.getElementById('cash').textContent='₹'+Math.round(state.cash).toLocaleString('en-IN');document.getElementById('trust').textContent=Math.round(state.trust);document.getElementById('rank').textContent=state.rank||'—';document.getElementById('adminRound').textContent=String(state.round).padStart(2,'0');document.getElementById('ledgerRows').innerHTML=state.ledger.map(x=>'<div class="ledger-row"><span>ROUND '+x.round+'</span><span>'+x.collected.toLocaleString()+' L</span><span>'+x.delivered.toLocaleString()+' L</span><span>'+x.rejected.toLocaleString()+' L</span><span>₹'+Math.round(x.profit).toLocaleString('en-IN')+'</span></div>').join('')}
 function startTimer(){let s=240;clearInterval(window.tick);document.getElementById('timer').textContent='04:00';window.tick=setInterval(()=>{s--;document.getElementById('timer').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(s<=0){clearInterval(window.tick);if(!state.submitted)submitDecision()}},1000)}
 function calculateFinalPerformance(){const roundsDone=state.ledger.length;const avgProfit=roundsDone?state.ledger.reduce((s,x)=>s+x.profit,0)/roundsDone:0;const totalCollected=state.ledger.reduce((s,x)=>s+x.collected,0);const totalDelivered=state.ledger.reduce((s,x)=>s+x.delivered,0);const totalRejected=state.ledger.reduce((s,x)=>s+x.rejected,0);const rejectionRate=totalCollected?totalRejected/totalCollected:0;const deliveryRate=totalCollected?totalDelivered/totalCollected:0;const operational=Math.max(0,Math.min(100,Math.round(100-(Math.max(0,2200*roundsDone-totalDelivered)/(2200*roundsDone||1))*35)));const financial=Math.max(0,Math.min(100,Math.round(72+(avgProfit/7000)*20)));const service=Math.max(0,Math.min(100,Math.round(deliveryRate*100)));const quality=Math.max(0,Math.min(100,Math.round(100-rejectionRate*100*5)));const farmer=Math.max(0,Math.min(100,Math.round(state.trust)));const resilience=Math.max(0,Math.min(100,Math.round(78+(state.cash-100000)/2500+(state.trust-82)*.35)));const metrics=[['Operational Efficiency',operational,25],['Financial Performance',financial,20],['Service Level',service,20],['Milk Quality',quality,15],['Farmer Satisfaction',farmer,10],['Resilience',resilience,10]];const cpi=Math.round(metrics.reduce((s,m)=>s+m[1]*m[2]/100,0));return{metrics,cpi,totalDelivered,farmer}}
+
+function calculateStoredTeamPerformance(team){
+ const decisions=team.decisions||{};
+ const ledger=Array.isArray(decisions.ledger)?decisions.ledger:[1,2,3,4,5].map(r=>decisions[String(r)]).filter(x=>x&&x.submitted!==false&&typeof x.profit==='number');
+ const roundsDone=ledger.length;
+ const totalProfit=ledger.reduce((s,x)=>s+Number(x.profit||0),0);
+ const avgProfit=roundsDone?totalProfit/roundsDone:0;
+ const totalCollected=ledger.reduce((s,x)=>s+Number(x.collected||0),0);
+ const totalDelivered=ledger.reduce((s,x)=>s+Number(x.delivered||0),0);
+ const totalRejected=ledger.reduce((s,x)=>s+Number(x.rejected||0),0);
+ const rejectionRate=totalCollected?totalRejected/totalCollected:0;
+ const deliveryRate=totalCollected?totalDelivered/totalCollected:0;
+ const operational=roundsDone?Math.max(0,Math.min(100,Math.round(100-(Math.max(0,2200*roundsDone-totalDelivered)/(2200*roundsDone||1))*35))):0;
+ const financial=roundsDone?Math.max(0,Math.min(100,Math.round(72+(avgProfit/7000)*20))):0;
+ const service=Math.max(0,Math.min(100,Math.round(deliveryRate*100)));
+ const quality=totalCollected?Math.max(0,Math.min(100,Math.round(100-rejectionRate*100*5))):0;
+ const farmer=Math.max(0,Math.min(100,Math.round(Number(team.trust||0))));
+ const resilience=roundsDone?Math.max(0,Math.min(100,Math.round(78+(Number(team.cash||0)-100000)/2500+(Number(team.trust||0)-82)*.35))):0;
+ const metrics=[['Operational Efficiency',operational,25],['Financial Performance',financial,20],['Service Level',service,20],['Milk Quality',quality,15],['Farmer Satisfaction',farmer,10],['Resilience',resilience,10]];
+ const cpi=Math.round(metrics.reduce((s,m)=>s+m[1]*m[2]/100,0));
+ return {ledger,roundsDone,totalProfit,totalCollected,totalDelivered,totalRejected,metrics,cpi,finalCash:Number(team.cash||0),trust:Number(team.trust||0)};
+}
+async function renderOrganiserPerformanceDashboard(){
+ if(!liveReady()||!state.sessionId){toast('Connect the organiser to a live room first.');return}
+ const panel=document.getElementById('organiserPerformanceDashboard');
+ if(!panel)return;
+ panel.style.display='block';
+ const {data,error}=await db.from('teams').select('id,name,members,cash,trust,score,alive,decisions,created_at').eq('session_id',state.sessionId);
+ if(error){toast('Could not load team performance: '+error.message);return}
+ const teams=(data||[]).map(team=>({...team,performance:calculateStoredTeamPerformance(team)})).sort((a,b)=>b.performance.cpi-a.performance.cpi);
+ const complete=teams.filter(t=>t.performance.roundsDone===5).length;
+ document.getElementById('organiserDashboardMeta').textContent=teams.length+' teams · '+complete+' completed all 5 rounds';
+ const average=teams.length?Math.round(teams.reduce((s,t)=>s+t.performance.cpi,0)/teams.length):0;
+ const best=teams[0];
+ document.getElementById('organiserPerformanceSummary').innerHTML=[
+  ['REGISTERED TEAMS',teams.length],['FIVE-ROUND COMPLETIONS',complete],['AVERAGE FINAL CPI',average],['TOP TEAM',best?escapeHtml(best.name)+' · '+best.performance.cpi:'—']
+ ].map(x=>'<div class="admin-stat"><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join('');
+ const container=document.getElementById('organiserTeamPerformanceCards');
+ if(!teams.length){container.innerHTML='<p class="muted">No teams have registered in this room yet.</p>';return}
+ container.innerHTML=teams.map((team,index)=>{
+  const p=team.performance;
+  const metricHtml=p.metrics.map(m=>'<div class="team-metric-row"><span>'+m[0]+'</span><div class="perf-bar"><div class="perf-fill" style="width:'+m[1]+'%"></div></div><b>'+m[1]+'</b></div>').join('');
+  const roundHtml=[1,2,3,4,5].map(r=>{
+   const row=p.ledger.find(x=>Number(x.round)===r)||team.decisions[String(r)];
+   return '<div class="team-round-cell"><small>ROUND '+r+'</small><b>'+(row&&typeof row.profit==='number'?'₹'+Math.round(row.profit).toLocaleString('en-IN'):'—')+'</b><span>'+(row&&row.delivered!=null?Number(row.delivered).toLocaleString('en-IN')+' L delivered':'Not submitted')+'</span></div>';
+  }).join('');
+  return '<article class="team-performance-card"><div class="team-performance-head"><div><span class="team-position">#'+(index+1)+' · '+(team.alive===false?'ELIMINATED':'FINAL STANDING')+'</span><h4>'+escapeHtml(team.name)+'</h4><small>'+escapeHtml(team.members||'Team members not specified')+'</small></div><div class="team-final-cpi"><small>FINAL CPI</small><b>'+p.cpi+'</b><span>/ 100</span></div></div><div class="team-outcome-strip"><div><small>FINAL CASH</small><b>₹'+Math.round(p.finalCash).toLocaleString('en-IN')+'</b></div><div><small>MILK DELIVERED</small><b>'+p.totalDelivered.toLocaleString('en-IN')+' L</b></div><div><small>FARMER TRUST</small><b>'+Math.round(p.trust)+'/100</b></div><div><small>ROUNDS</small><b>'+p.roundsDone+'/5</b></div></div><div class="team-metric-list">'+metricHtml+'</div><div class="team-rounds"><strong>ROUND-BY-ROUND EXECUTION</strong><div>'+roundHtml+'</div></div><div class="team-total-line"><span>Total operating profit across submitted rounds</span><b>₹'+Math.round(p.totalProfit).toLocaleString('en-IN')+'</b></div></article>';
+ }).join('');
+}
+function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function showFinalResults(){const result=calculateFinalPerformance();state.finalCpi=result.cpi;document.getElementById('finalCpi').textContent=result.cpi;document.getElementById('finalCash').textContent='₹'+Math.round(state.cash).toLocaleString('en-IN');document.getElementById('finalDelivered').textContent=result.totalDelivered.toLocaleString('en-IN')+' L';document.getElementById('finalTrust').textContent=result.farmer;document.getElementById('resultsTitle').textContent=result.cpi>=85?'A strong operating finish.':result.cpi>=70?'A resilient finish under pressure.':'The system survived. The optimisation did not.';document.getElementById('closureTitle').textContent=result.cpi>=85?'You kept the route moving.':result.cpi>=70?'You kept the cooperative alive.':'The cooperative made it to the boardroom.';document.getElementById('performanceMetrics').innerHTML=result.metrics.map(m=>'<div class="perf-row"><div class="perf-name">'+m[0]+'</div><div class="perf-bar"><div class="perf-fill" style="width:'+m[1]+'%"></div></div><div class="perf-value">'+m[1]+' <span>/ 100</span></div></div>').join('');await refreshLeaderboard();go('results')}
 async function createLiveRoom(){
  if(!liveReady()){toast('Configure Supabase URL and publishable key in app.js first.');return}
