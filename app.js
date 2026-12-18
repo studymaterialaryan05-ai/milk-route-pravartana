@@ -340,7 +340,7 @@ async function showFinalResults(){
  await refreshLeaderboard();go('results');
 }
 
-async function createLiveRoom(){async function createLiveRoom(){
+async function createLiveRoom(){
  if(!liveReady()){toast('Configure Supabase URL and publishable key in app.js first.');return}
  const code=(document.getElementById('adminCode').value||'PRAV-OPS').trim().toUpperCase();
  const {data,error}=await db.from('game_sessions').insert({code,round:1,status:'live',event:pickEvent(),settings:{competition:'Milk Route'}}).select().single();
