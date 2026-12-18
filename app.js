@@ -1,7 +1,7 @@
-const CONFIG={SUPABASE_URL:'https://vxmlokpiihemptqsoptx.supabase.co',SUPABASE_KEY:'sb_publishable_FRHN8PgBm93xcgA4eM8EHw_iu48QLEr'};
+const CONFIG={SUPABASE_URL:'https://orhcsrynrzorrnlupbih.supabase.co',SUPABASE_KEY:'sb_publishable_u3XeeyIL0d9kds658HTg_g_R6syc4AH'};
 const isLive=()=>CONFIG.SUPABASE_URL.startsWith('https://')&&!CONFIG.SUPABASE_URL.includes('YOUR_')&&CONFIG.SUPABASE_KEY&&!CONFIG.SUPABASE_KEY.includes('YOUR_')&&window.supabase;
 const state={round:1,team:'DAIRY TITANS',members:'4 operators',cash:100000,trust:82,rank:'—',spend:5000,submitted:false,event:null,ledger:[],choices:{procurement:'balanced',transport:'balanced',quality:'balanced'},sessionId:null,teamId:null,sessionCode:'',role:'player',finalCpi:0};
-let db=null,sessionChannel=null,teamsChannel=null;
+let db=null,sessionChannel=null,teamsChannel=null,leaderboardRefreshTimer=null;
 const rounds=[
  {eyebrow:'ROUND 01 · STABLE OPERATIONS',title:'The morning milk run.',brief:'200 farmers supply milk through two collection centres. Chilling capacity is constrained. Your union rewards reliable delivery and penalises rejection and delay.'},
  {eyebrow:'ROUND 02 · FIRST DISRUPTION',title:'The route just broke.',brief:'Your baseline plan is in place. Now the network will react. Protect service without destroying your cash position.'},
@@ -45,7 +45,7 @@ function subscribeLive(){
  if(!liveReady()||!state.sessionId)return;
  if(sessionChannel)db.removeChannel(sessionChannel);if(teamsChannel)db.removeChannel(teamsChannel);
  sessionChannel=db.channel('session-'+state.sessionId).on('postgres_changes',{event:'*',schema:'public',table:'game_sessions',filter:'id=eq.'+state.sessionId},payload=>handleSession(payload.new)).subscribe();
- teamsChannel=db.channel('teams-'+state.sessionId).on('postgres_changes',{event:'*',schema:'public',table:'teams',filter:'session_id=eq.'+state.sessionId},()=>refreshLeaderboard()).subscribe();
+ teamsChannel=db.channel('teams-'+state.sessionId).on('postgres_changes',{event:'*',schema:'public',table:'teams',filter:'session_id=eq.'+state.sessionId},()=>{clearTimeout(leaderboardRefreshTimer);leaderboardRefreshTimer=setTimeout(refreshLeaderboard,300)}).subscribe();
  refreshLeaderboard();
 }
 function handleSession(row){
