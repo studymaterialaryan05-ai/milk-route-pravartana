@@ -111,13 +111,40 @@ const roundPlanInputs=[
 ]
 ];
 
-const eventProfiles={
-1:[{title:'MORNING MILK FLUSH',description:'A sudden 12% rise in morning arrivals follows a favourable fodder week. The collection desk and chilling capacity face a short peak.',effects:{volume:500,service:-4,cold:-1,cash:-1800}}],
-2:[{title:'BMC COMPRESSOR UNDERPERFORMS',description:'A refrigeration interruption delays the temperature recovery of the pooled milk. The team must have protected capacity and a disciplined dispatch plan.',effects:{cold:-9,quality:-4,reliability:-4,cash:-3500}}],
-3:[{title:'MONSOON ROAD CLOSURE',description:'A key rural road is temporarily blocked. The planned route sequence no longer matches the actual network.',effects:{service:-9,cold:-4,reliability:-5,cash:-4500}}],
-4:[{title:'PLANT UTILITY INTERRUPTION',description:'An electrical interruption stops part of the processing line. Hold, divert and recover safely. Pasteurisation controls cannot be bypassed.',effects:{yield:-6,reliability:-9,service:-4,cash:-6000}}],
-5:[{title:'FESTIVAL DEMAND SURGE',description:'Retailer orders rise sharply during the festival period. Under-forecasting creates stockouts; over-forecasting creates returns and expiry.',effects:{service:-7,waste:3,cash:-2200}}]
+
+const disruptionBank={
+1:[
+{id:'fodder-shock',title:'FODDER PRICE SHOCK',severity:'HIGH',description:'A sudden rise in dry fodder and concentrate prices is pushing small producers to reconsider how much milk they send to the cooperative. Your procurement plan may no longer be affordable or attractive.',effects:{cash:-6500,trust:-5,volume:-250}},
+{id:'farmer-flush',title:'UNEXPECTED MILK FLUSH',severity:'MEDIUM',description:'A neighbouring village has diverted a surplus evening pour to your society. An additional 900 litres are arriving, but the collection desk and chilling plan were not sized for it.',effects:{volume:900,service:-5,cold:-2,cash:-2400}},
+{id:'private-buyer',title:'PRIVATE BUYER AT THE GATE',severity:'HIGH',description:'A private dairy agent offers an immediate cash premium to your largest producers. The cooperative risks losing a high-fat milk cluster before the next collection cycle.',effects:{trust:-12,volume:-500,quality:-2}},
+{id:'payment-delay',title:'PAYMENT SETTLEMENT DELAY',severity:'MEDIUM',description:'The bank settlement file is delayed by 48 hours. Members are asking whether the cooperative can honour its payment commitments.',effects:{cash:-4000,trust:-8,reliability:-3}}
+],
+2:[
+{id:'bmc-compressor',title:'BMC COMPRESSOR FAILURE',severity:'CRITICAL',description:'One Bulk Milk Cooler compressor trips during the collection peak. Temperature recovery is delayed and the team must decide how to protect the lots already received.',effects:{cold:-14,quality:-8,reliability:-8,cash:-6000}},
+{id:'antibiotic-alert',title:'ANTIBIOTIC RESIDUE ALERT',severity:'CRITICAL',description:'A rapid screening strip indicates a possible antibiotic residue in one pooled lot. Do not assume a negative visual check is sufficient. Isolate, test and decide what can safely enter the chain.',effects:{quality:-12,service:-3,cash:-4500}},
+{id:'water-contamination',title:'WATER QUALITY COMPLAINT',severity:'HIGH',description:'A cleaning-water sample from the society has been flagged. Previous equipment sanitation may be unreliable until the source is checked and the equipment is cleaned again.',effects:{quality:-9,reliability:-5,cash:-3200}},
+{id:'power-cut',title:'RURAL POWER CUT',severity:'HIGH',description:'Grid power is unavailable for three hours. Backup power can protect only part of the chilling load. Prioritise the milk and preserve a traceable temperature record.',effects:{cold:-10,service:-4,cash:-4200}}
+],
+3:[
+{id:'monsoon-closure',title:'MONSOON ROAD CLOSURE',severity:'CRITICAL',description:'A culvert on the shortest route is flooded. The tanker must be re-routed through a longer road with a later arrival window.',effects:{service:-12,cold:-5,reliability:-8,cash:-5000}},
+{id:'tanker-breakdown',title:'TANKER BREAKDOWN',severity:'CRITICAL',description:'The largest insulated tanker develops a mechanical fault after the second pickup. The team must work with reduced fleet capacity and a transfer risk.',effects:{service:-9,cold:-5,reliability:-12,cash:-6500}},
+{id:'diesel-shock',title:'DIESEL PRICE SPIKE',severity:'MEDIUM',description:'The transport contractor revises the fuel surcharge before dispatch. The route economics you approved are now under pressure.',effects:{cash:-8000,reliability:-2}},
+{id:'border-queue',title:'RECEIVING DOCK QUEUE',severity:'HIGH',description:'A neighbouring union tanker reaches the dairy dock at the same time. Your vehicle waits outside the receiving bay, increasing turnaround time and temperature exposure.',effects:{service:-8,cold:-4,reliability:-4,cash:-3000}}
+],
+4:[
+{id:'boiler-failure',title:'STEAM BOILER FAILURE',severity:'CRITICAL',description:'The boiler trips during the production window. The plant cannot maintain the planned throughput. Food-safety controls must remain intact while the schedule is rebuilt.',effects:{yield:-10,reliability:-12,service:-6,cash:-8500}},
+{id:'cip-overrun',title:'CIP CYCLE OVERRUN',severity:'HIGH',description:'A cleaning-in-place cycle takes longer than planned after a failed verification check. Available production time has shrunk.',effects:{yield:-6,service:-5,reliability:-4,cash:-4000}},
+{id:'packaging-shortage',title:'PACKAGING MATERIAL SHORTAGE',severity:'HIGH',description:'Packaging film and pouches are delayed. The liquid milk line cannot run the full planned schedule, while bulk and value-added options remain available.',effects:{yield:-5,service:-8,cash:-5000}},
+{id:'quality-hold',title:'RAW MILK QUALITY HOLD',severity:'CRITICAL',description:'The quality laboratory holds a portion of the incoming milk pending confirmation. Re-plan line loading using only released milk.',effects:{quality:-7,yield:-6,service:-7}}
+],
+5:[
+{id:'festival-surge',title:'FESTIVAL DEMAND SURGE',severity:'HIGH',description:'Distributor orders rise sharply for the next 24 hours. The market wants more milk and dahi, but dispatch capacity and shelf life have not increased.',effects:{service:-9,waste:3,cash:-3000}},
+{id:'retailer-return',title:'RETAILER RETURN WAVE',severity:'HIGH',description:'Retailers report near-expiry stock and return unsold inventory. Your team must protect freshness and avoid pushing excess volume into the channel.',effects:{waste:8,quality:-4,cash:-5500}},
+{id:'institutional-tender',title:'INSTITUTIONAL BULK ORDER',severity:'MEDIUM',description:'A hospital and hostel network offers a large weekly order at a lower unit margin but with predictable demand. Your channel allocation assumptions need revision.',effects:{service:4,cash:2500}},
+{id:'cold-chain-breach',title:'DISTRIBUTOR COLD-CHAIN BREACH',severity:'CRITICAL',description:'A distributor refrigeration unit fails. A portion of the delivered stock may be outside the safe temperature envelope and requires assessment before sale.',effects:{cold:-10,quality:-8,waste:6,service:-5,cash:-4500}}
+]
 };
+
 function liveReady(){return isLive()&&db}
 function liveReady(){return isLive()&&db}
 function go(id){document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));const target=document.getElementById(id);if(target)target.classList.add('active');window.scrollTo(0,0)}
@@ -171,7 +198,7 @@ function handleSession(row){
   startTimer();toast('Next stage opened: '+rounds[state.round-1].title);
  }
  if(row.status==='finished'){clearInterval(window.tick);if(state.role==='admin'){go('admin');renderOrganiserPerformanceDashboard()}else showFinalResults()}
- renderEvent();render();renderRoundControls();
+ renderEvent();render();renderRoundControls();refreshDisruptionPicker();
 }
 async function refreshLeaderboard(){
  if(!liveReady()||!state.sessionId)return;
@@ -180,7 +207,18 @@ async function refreshLeaderboard(){
  const me=data.find(x=>x.id===state.teamId);if(me){state.rank='#'+(data.findIndex(x=>x.id===state.teamId)+1);document.getElementById('rank').textContent=state.rank}
  const alive=data.filter(x=>x.alive!==false);const adminAlive=document.getElementById('adminAlive');if(adminAlive)adminAlive.textContent=alive.length;const adminTeams=document.getElementById('adminTeams');if(adminTeams)adminTeams.innerHTML=data.length?data.map((x,i)=>'<div class="admin-team-row"><div><b>#'+(i+1)+' '+x.name+'</b><small>'+((x.alive!==false)?'ACTIVE':'ELIMINATED')+'</small></div><strong>'+Math.round(Number(x.score||0))+' CPI</strong></div>').join(''):'<div class="muted small">No teams connected yet.</div>';const el=document.getElementById('leaderboardRows');if(el&&data.length)el.innerHTML=data.map((x,i)=>'<div class="leader-row '+(x.id===state.teamId?'current':'')+'"><div class="leader-rank">#'+(i+1)+'</div><div class="leader-team">'+x.name+(x.id===state.teamId?'<span class="leader-note">YOUR TEAM</span>':'')+'</div><div class="leader-score">'+Math.round(Number(x.score||0))+' CPI</div><div class="leader-status">'+(i===0?'LEADING':x.alive?'ACTIVE':'ELIMINATED')+'</div></div>').join('');
 }
-function renderEvent(){const title=document.getElementById('eventTitle'),text=document.getElementById('eventText');if(title)title.textContent=state.event?state.event[0]:'Waiting for organiser';if(text)text.textContent=state.event?state.event[1]:'The organiser controls the live disruption. Stand by.';const a=document.getElementById('adminEvent');if(a)a.textContent=state.event?state.event[0]:'STANDBY'}
+
+function renderEvent(){
+ const title=document.getElementById('eventTitle'),text=document.getElementById('eventText');
+ const active=state.event&&Number(state.event.round)===Number(state.round);
+ if(title)title.textContent=active?'SURPRISE DISRUPTION · '+state.event.title:'No disruption issued yet';
+ if(text)text.textContent=active?state.event.description:'Operations are proceeding under the current plan. The organiser may issue a surprise event at any point before your team commits its stage decision.';
+ const a=document.getElementById('adminEvent');if(a)a.textContent=active?state.event.title:'STANDBY';
+ const severity=document.getElementById('eventSeverity');if(severity)severity.textContent=active?state.event.severity+' IMPACT':'NORMAL OPERATIONS';
+ const alert=document.querySelector('#tab-decisions .alert');if(alert)alert.classList.toggle('surprise-active',Boolean(active));
+ if(state.role==='admin')refreshDisruptionPicker();
+}
+
 function showLiveWaiting(){document.getElementById('lockBtn').style.display='none';document.getElementById('nextRoundBtn').style.display='none';toast('Decision locked. Waiting for the organiser to advance the room.')}
 
 async function startGame(){
@@ -204,13 +242,38 @@ document.addEventListener('input',e=>{
  if(e.target?.id==='predictedOutput')state.prediction.volume=e.target.value;
  if(e.target?.id==='predictedCash')state.prediction.cash=e.target.value;
 });
-function pickEvent(){return JSON.parse(JSON.stringify((eventProfiles[state.round]||eventProfiles[1])[0]))}
-async function triggerEvent(){
- const picked=pickEvent();state.event=picked;renderEvent();
- if(liveReady()&&state.sessionId){const {error}=await db.from('game_sessions').update({event:picked}).eq('id',state.sessionId);if(error)toast('Event sync failed: '+error.message);else toast('LIVE DISRUPTION: '+picked.title)}
- else toast('DISRUPTION: '+picked.title);
+
+function pickEvent(){
+ const pool=disruptionBank[state.round]||[];
+ return pool.length?JSON.parse(JSON.stringify(pool[Math.floor(Math.random()*pool.length)])):null;
 }
-function autoDisruption(){if(!liveReady())triggerEvent()}
+async function triggerEvent(){
+ if(state.role!=='admin'){toast('Only the organiser can issue a live disruption.');return}
+ if(state.event?.round===state.round&&state.event?.issuedAt){toast('A disruption has already been issued in this stage.');return}
+ const picker=document.getElementById('disruptionSelect');
+ const selected=picker?.value||'random';
+ const pool=disruptionBank[state.round]||[];
+ let picked=selected==='random'?pickEvent():pool.find(x=>x.id===selected);
+ if(!picked){toast('No disruption is available for this stage.');return}
+ picked={...picked,round:state.round,issuedAt:new Date().toISOString(),eventType:'organiser-disruption'};
+ if(liveReady()&&state.sessionId){
+  const {error}=await db.from('game_sessions').update({event:picked}).eq('id',state.sessionId);
+  if(error){toast('Could not issue disruption: '+error.message);return}
+ }
+ state.event=picked;renderEvent();refreshDisruptionPicker();
+ toast('SURPRISE DISRUPTION ISSUED: '+picked.title);
+}
+function autoDisruption(){}
+function refreshDisruptionPicker(){
+ const picker=document.getElementById('disruptionSelect');if(!picker)return;
+ const pool=disruptionBank[state.round]||[];
+ picker.innerHTML='<option value="random">Random surprise from this stage</option>'+pool.map(x=>'<option value="'+x.id+'">'+x.title+' · '+x.severity+'</option>').join('');
+ const already=state.event?.round===state.round&&state.event?.issuedAt;
+ picker.disabled=Boolean(already);
+ const button=document.getElementById('triggerDisruptionBtn');if(button){button.disabled=Boolean(already);button.textContent=already?'DISRUPTION ISSUED':'ISSUE SURPRISE NOW'}
+ const label=document.getElementById('disruptionStatus');if(label)label.textContent=already?'Issued during this stage':'Ready to issue · Round '+state.round;
+}
+
 function clamp(value,min=0,max=100){return Math.max(min,Math.min(max,value))}
 function formatPlanValue(spec,value){
  const n=Number(value),formatted=spec.step%1===0?n.toLocaleString('en-IN'):n.toFixed(1);
@@ -252,7 +315,7 @@ function renderRoundDebrief(row){
 }
 function calculateDecision(){
  const round=rounds[state.round-1],v=state.choices,chain=state.chain||initialChain();
- const effects=state.event?.effects||{};
+ const effects=state.event&&Number(state.event.round)===Number(state.round)?(state.event.effects||{}):{};
  const inputMilk=Math.max(0,Number(chain.milkVolume)||0);
  let collected=inputMilk,rejected=0,spoiled=0,delivered=0,onTime=0,profit=0,volumeAfter=0;
  let reason=[];
@@ -394,8 +457,8 @@ async function nextRound(){
 async function advanceLiveRound(){
  if(!liveReady()||!state.sessionId)return;
  if(state.round>=5){const {error}=await db.from('game_sessions').update({status:'finished'}).eq('id',state.sessionId);if(error){toast('Could not close the room: '+error.message);return}clearInterval(window.tick);go('admin');await renderOrganiserPerformanceDashboard();toast('Simulation complete. Team performance dashboard is ready.');return}
- const next=state.round+1;const picked=JSON.parse(JSON.stringify(eventProfiles[next][0]));
- const {error}=await db.from('game_sessions').update({round:next,event:picked,status:'live'}).eq('id',state.sessionId);
+ const next=state.round+1;
+ const {error}=await db.from('game_sessions').update({round:next,event:null,status:'live'}).eq('id',state.sessionId);
  if(error)toast('Could not advance: '+error.message);else toast('Room advanced to stage '+String(next).padStart(2,'0'));
 }
 function render(){
@@ -486,14 +549,14 @@ async function showFinalResults(){
 async function createLiveRoom(){
  if(!liveReady()){toast('Configure Supabase URL and publishable key in app.js first.');return}
  const code=(document.getElementById('adminCode').value||'IRMA-RM-01').trim().toUpperCase();
- const {data,error}=await db.from('game_sessions').insert({code,round:1,status:'live',event:pickEvent(),settings:{competition:'Milk Route',version:'5.0',model:'Indian dairy operations 60 strategy 40 simulation',startingMilkLitres:6000,startingCapital:INITIAL_CASH}}).select().single();
+ const {data,error}=await db.from('game_sessions').insert({code,round:1,status:'live',event:null,settings:{competition:'Milk Route',version:'5.0',model:'Indian dairy operations 60 strategy 40 simulation',startingMilkLitres:6000,startingCapital:INITIAL_CASH}}).select().single();
  if(error){toast('Could not create room: '+error.message);return}
- state.sessionId=data.id;state.sessionCode=code;state.round=1;state.event=data.event;state.role='admin';subscribeLive();renderEvent();render();toast('LIVE ROOM '+code+' CREATED');document.getElementById('adminRoomCode').textContent=code;go('admin')
+ state.sessionId=data.id;state.sessionCode=code;state.round=1;state.event=data.event;state.role='admin';subscribeLive();renderEvent();refreshDisruptionPicker();render();toast('LIVE ROOM '+code+' CREATED');document.getElementById('adminRoomCode').textContent=code;go('admin')
 }
 async function connectAdmin(){
  if(!liveReady()){toast('Configure Supabase first.');return}
- const code=(document.getElementById('adminCode').value||'PRAV-OPS').trim().toUpperCase();const {data,error}=await db.from('game_sessions').select('*').eq('code',code).maybeSingle();if(error||!data){toast('Room not found. Create it first.');return}
- state.sessionId=data.id;state.sessionCode=code;state.round=data.round;state.event=data.event;state.role='admin';subscribeLive();renderEvent();render();document.getElementById('adminRoomCode').textContent=code;await refreshLeaderboard();toast('Connected to live room '+code);go('admin')
+ const code=(document.getElementById('adminCode').value||'IRMA-RM-01').trim().toUpperCase();const {data,error}=await db.from('game_sessions').select('*').eq('code',code).maybeSingle();if(error||!data){toast('Room not found. Create it first.');return}
+ state.sessionId=data.id;state.sessionCode=code;state.round=data.round;state.event=data.event;state.role='admin';subscribeLive();renderEvent();refreshDisruptionPicker();render();document.getElementById('adminRoomCode').textContent=code;await refreshLeaderboard();toast('Connected to live room '+code);go('admin')
 }
 function endGame(){clearInterval(window.tick);if(state.round>=5&&state.submitted)showFinalResults();else{go('landing');toast('Simulation exited.')}}
 function resetDemo(){location.reload()}
