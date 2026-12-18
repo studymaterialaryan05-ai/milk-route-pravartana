@@ -23,7 +23,7 @@
           <div class="eyebrow">MBA OPERATIONS SIMULATION · 01</div>
           <h1>MILK<br><em>ROUTE</em></h1>
           <p class="hero-sub">Keep the milk moving. Keep the cooperative alive.</p>
-          <p class="muted">A strategic supply-chain war room set inside a village dairy cooperative in Gujarat. Five rounds. Limited resources. Real trade-offs. One team standing.</p>
+          <p class="muted">A strategic supply-chain war room set inside a village dairy cooperative in Gujarat. Five stages of one real dairy supply chain. Make operating decisions, see the consequences, and learn how the cooperative keeps milk moving.</p>
           <div class="cta-row"><button class="btn primary" onclick="showJoin()">ENTER THE SIMULATION <span>↗</span></button><button class="btn ghost" onclick="showRules()">HOW IT WORKS</button></div>
         </div>
         <div class="hero-visual">
@@ -54,11 +54,25 @@
 
     <section id="game" class="screen">
       <div class="game-head"><div><div class="eyebrow" id="roundEyebrow">ROUND 01 · STABLE OPERATIONS</div><h2 id="roundTitle">The morning milk run.</h2></div><div><div class="timer" id="timer">04:00</div><small class="timer-note">Timer is a fallback. Submit early to advance.</small></div></div>
+      <section class="supply-chain-visual" aria-label="Animated 3D milk supply chain">
+        <div class="supply-chain-visual-head"><div><span>THE MILK JOURNEY</span><h3>One batch. Five operating stages.</h3></div><div class="chain-stage-live"><span class="pulse"></span><b id="chainStageTitle">FARM GATE · PROCUREMENT</b></div></div>
+        <div class="supply-chain-canvas-wrap"><canvas id="supplyChain3d" aria-label="Animated three-dimensional scene showing cows at a farm, milk collection, chilling, a milk tanker, processing plant and retail distribution"></canvas><div class="chain-canvas-caption" id="chainStageNote">Milk starts at the farm, then moves through the cooperative network.</div></div>
+        <div class="chain-stage-steps" id="chainStageSteps"><span class="active">01 FARM</span><span>02 COLLECTION</span><span>03 CHILLING</span><span>04 PROCESSING</span><span>05 MARKET</span></div>
+      </section>
       <div class="dashboard-grid">
         <aside class="sidebar"><div class="team-card"><span>TEAM</span><strong id="teamDisplay">DAIRY TITANS</strong><small id="memberDisplay">4 operators</small></div><div class="rank-card"><span>LIVE RANK</span><strong id="rank">—</strong><small>Performance index</small></div><nav><button class="nav active" onclick="tab('decisions',this)">Decision room</button><button class="nav" onclick="tab('intel',this)">Intel brief</button><button class="nav" onclick="tab('ledger',this)">Operations ledger</button></nav><button class="btn danger full" onclick="endGame()">EXIT SIMULATION</button></aside>
         <div class="content">
-          <div id="tab-decisions" class="tab active"><div class="alert"><span>LIVE DISRUPTION</span><b id="eventTitle">No disruption yet</b><p id="eventText">Submit your operating plan. The environment will respond.</p></div><div class="metrics"><div><small>CASH</small><b id="cash">₹1,00,000</b></div><div><small>MILK TARGET</small><b id="milk">2,200 L</b></div><div><small>CHILLING</small><b id="capacity">2,000 L</b></div><div><small>FARMER TRUST</small><b id="trust">82</b></div></div><div class="decision-grid"><div class="decision-card"><h3>Procurement</h3><p>How aggressively will you collect?</p><div class="choices" data-group="procurement"><button data-value="conservative">Protect margin</button><button data-value="balanced" class="selected">Balanced</button><button data-value="aggressive">Chase volume</button></div></div><div class="decision-card"><h3>Transport</h3><p>Allocate your limited fleet.</p><div class="choices" data-group="transport"><button data-value="consolidate">Consolidate</button><button data-value="balanced" class="selected">Balanced</button><button data-value="speed">Prioritise speed</button></div></div><div class="decision-card"><h3>Quality</h3><p>Set your acceptance discipline.</p><div class="choices" data-group="quality"><button data-value="strict">Strict</button><button data-value="balanced" class="selected">Balanced</button><button data-value="lenient">Protect volume</button></div></div><div class="decision-card"><h3>Emergency spend</h3><p>Deploy cash before the disruption.</p><input id="spend" type="range" min="0" max="25000" step="1000" value="5000"><div class="range-label"><span>₹0</span><b id="spendValue">₹5,000</b><span>₹25K</span></div></div></div><button id="lockBtn" class="btn primary submit" onclick="submitDecision()">LOCK DECISION <span>→</span></button><button id="nextRoundBtn" class="btn ghost submit" onclick="nextRound()" style="display:none">PROCEED TO NEXT ROUND <span>→</span></button></div>
-          <div id="tab-intel" class="tab"><div class="intel-card"><span>OPERATING BRIEF</span><h3 id="briefTitle">Village cooperative, Day 1</h3><p id="briefText">200 farmers supply milk through two collection centres. Chilling capacity is constrained. Your union rewards reliable delivery and penalises rejection and delay.</p></div><div class="intel-table"><div><span>FARMERS</span><b>200</b></div><div><span>COLLECTION CENTRES</span><b>02</b></div><div><span>VEHICLES</span><b>02</b></div><div><span>ROUTES</span><b>03</b></div><div><span>QUALITY</span><b>6.2% FAT / 8.5% SNF</b></div><div><span>UNION SLA</span><b>95% ON-TIME</b></div></div></div>
+          <div id="tab-decisions" class="tab active">
+            <div class="alert"><span id="roundConceptLabel">ROUND LEARNING OBJECTIVE</span><b id="eventTitle">Operating challenge</b><p id="eventText">Make a decision that protects the flow of milk from farmer to consumer.</p></div>
+            <div class="round-learning-card"><div class="round-learning-kicker">THE OPERATIONS CONCEPT</div><h3 id="roundLearningTitle">Milk procurement and cooperative design</h3><p id="roundLearningText">Every litre begins with a producer. Your decisions shape how the cooperative aggregates supply and sustains farmer participation.</p><div class="round-learning-tags" id="roundLearningTags"></div></div>
+            <div class="metrics chain-kpis"><div><small>AVAILABLE MILK</small><b id="milk">6,000 L</b></div><div><small>RAW MILK QUALITY</small><b id="qualityKpi">92 / 100</b></div><div><small>COLD-CHAIN CONTROL</small><b id="coldKpi">90 / 100</b></div><div><small>FARMER TRUST</small><b id="trust">76</b></div></div>
+            <div class="decision-section-head"><div><span>YOUR OPERATING PLAN</span><h3 id="decisionPrompt">Three linked decisions. One supply chain.</h3></div><small>Choose one option in each card.</small></div>
+            <div class="decision-grid stage-decision-grid" id="decisionCards"></div>
+            <div class="round-debrief" id="roundDebrief" style="display:none"></div>
+            <button id="lockBtn" class="btn primary submit" onclick="submitDecision()">COMMIT OPERATING PLAN <span>→</span></button>
+            <button id="nextRoundBtn" class="btn ghost submit" onclick="nextRound()" style="display:none">PROCEED TO NEXT STAGE <span>→</span></button>
+            <p class="simulation-assumption-note">Classroom simulation assumptions: volumes, budgets and financial impacts are illustrative teaching parameters, not quoted market prices or universal dairy operating standards.</p>
+          </div><div id="tab-intel" class="tab"><div class="intel-card"><span>OPERATING BRIEF</span><h3 id="briefTitle">Village cooperative, Day 1</h3><p id="briefText">200 farmers supply milk through two collection centres. Chilling capacity is constrained. Your union rewards reliable delivery and penalises rejection and delay.</p></div><div class="intel-table"><div><span>FARMERS</span><b>200</b></div><div><span>COLLECTION CENTRES</span><b>02</b></div><div><span>VEHICLES</span><b>02</b></div><div><span>ROUTES</span><b>03</b></div><div><span>QUALITY</span><b>6.2% FAT / 8.5% SNF</b></div><div><span>UNION SLA</span><b>95% ON-TIME</b></div></div></div>
           <div id="tab-ledger" class="tab"><div class="ledger"><div class="ledger-row head"><span>PERIOD</span><span>COLLECTED</span><span>DELIVERED</span><span>REJECTED</span><span>PROFIT</span></div><div id="ledgerRows"></div></div></div>
         </div>
       </div>
@@ -114,6 +128,7 @@
   </main>
   <div id="toast" class="toast"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
