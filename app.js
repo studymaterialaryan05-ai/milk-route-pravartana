@@ -214,7 +214,7 @@ function autoDisruption(){if(!liveReady())triggerEvent()}
 function clamp(value,min=0,max=100){return Math.max(min,Math.min(max,value))}
 function formatPlanValue(spec,value){
  const n=Number(value),formatted=spec.step%1===0?n.toLocaleString('en-IN'):n.toFixed(1);
- return spec.unit==='₹'?'₹'+formatted:formatted+' '+spec.unit;
+ return spec.unit.startsWith('₹')?'₹'+formatted+spec.unit.slice(1):formatted+' '+spec.unit;
 }
 function renderRoundControls(){
  const round=rounds[state.round-1],specs=roundPlanInputs[state.round-1],host=document.getElementById('decisionCards');
