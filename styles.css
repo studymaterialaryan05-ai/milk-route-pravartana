@@ -103,3 +103,9 @@
 @media(max-width:1100px){.stage-decision-grid{grid-template-columns:1fr 1fr}.supply-chain-canvas-wrap{height:260px}}
 @media(max-width:700px){.supply-chain-visual-head{align-items:flex-start;flex-direction:column}.supply-chain-canvas-wrap{height:220px}.chain-stage-steps span{font-size:7px;padding:10px 2px}.stage-decision-grid,.chain-kpis{grid-template-columns:1fr 1fr}.decision-section-head{align-items:flex-start;flex-direction:column}.stage-decision-card>p{min-height:0}.debrief-stats{grid-template-columns:1fr 1fr}.round-learning-card{padding:16px}.round-learning-card h3{font-size:18px}}
 @media(max-width:420px){.stage-decision-grid,.chain-kpis{grid-template-columns:1fr}.chain-stage-live{font-size:9px}.debrief-stats{grid-template-columns:1fr 1fr}}
+
+.ledger-entry{border-bottom:1px solid var(--line)}
+.ledger-entry .ledger-row{border-bottom:0}
+.ledger-learning-row{padding:0 15px 14px 15px;background:#101612}
+.ledger-learning-row b{display:block;font:9px var(--mono);letter-spacing:.08em;color:var(--lime)}
+.ledger-learning-row p{margin:5px 0 0;font-size:10px;line-height:1.6;color:var(--muted)}
