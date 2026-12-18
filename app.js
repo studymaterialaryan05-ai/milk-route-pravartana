@@ -164,7 +164,7 @@ async function joinLiveRoom(){
  const {data,error}=await db.from('game_sessions').select('*').eq('code',code).maybeSingle();
  if(error||!data){toast('Live room not found. Ask the organiser for the active game code.');return false}
  if(data.status==='finished'){toast('This room is already finished.');return false}
- if(data.settings?.version!=='5.0'){toast('This room belongs to an older simulation version. Ask the organiser to create a fresh room for the five-stage dairy supply chain.');return false}
+ if(data.settings?.version!=='6.0'){toast('This room belongs to an older simulation version. Ask the organiser to create a fresh room for the five-stage dairy supply chain.');return false}
  state.sessionId=data.id;state.sessionCode=data.code;state.round=data.round;state.event=data.event;
  state.team=(document.getElementById('teamName').value||'DAIRY TITANS').toUpperCase();state.members=document.getElementById('members').value||'4 operators';
  const existing=await db.from('teams').select('*').eq('session_id',data.id).eq('name',state.team).maybeSingle();
@@ -244,17 +244,20 @@ function pickEvent(){
 }
 async function triggerEvent(){
  if(state.role!=='admin'){toast('Only the organiser can issue a live disruption.');return}
+ if(!state.sessionId){toast('Create or connect to a live room before issuing a disruption.');return}
  if(state.event?.round===state.round&&state.event?.issuedAt){toast('A disruption has already been issued in this stage.');return}
- const picker=document.getElementById('disruptionSelect');
- const selected=picker?.value||'random';
+ const picker=document.getElementById('disruptionSelect'),selected=picker?.value||'random';
  const pool=disruptionBank[state.round]||[];
- let picked=selected==='random'?pickEvent():pool.find(x=>x.id===selected);
- if(!picked){toast('No disruption is available for this stage.');return}
- picked={...picked,round:state.round,issuedAt:new Date().toISOString(),eventType:'organiser-disruption'};
- if(liveReady()&&state.sessionId){
-  const {error}=await db.from('game_sessions').update({event:picked}).eq('id',state.sessionId);
-  if(error){toast('Could not issue disruption: '+error.message);return}
- }
+ const pickedBase=selected==='random'?pickEvent():pool.find(x=>x.id===selected);
+ if(!pickedBase){toast('No disruption is available for this stage.');return}
+ const {data:teams,error:teamError}=await db.from('teams').select('id,decisions').eq('session_id',state.sessionId);
+ if(teamError){toast('Could not check team status: '+teamError.message);return}
+ const committed=(teams||[]).filter(t=>t.decisions?.[String(state.round)]?.submitted).length;
+ if((teams||[]).length>0&&committed===(teams||[]).length){toast('All teams have already committed this stage. Issue the next disruption before teams lock their decisions.');return}
+ const picked={...pickedBase,round:state.round,issuedAt:new Date().toISOString(),eventType:'organiser-disruption'};
+ if(committed>0)picked.description+=' Teams that have already committed this stage will not be recalculated. The disruption applies to teams yet to submit.';
+ const {error}=await db.from('game_sessions').update({event:picked}).eq('id',state.sessionId);
+ if(error){toast('Could not issue disruption: '+error.message);return}
  state.event=picked;renderEvent();refreshDisruptionPicker();
  toast('SURPRISE DISRUPTION ISSUED: '+picked.title);
 }
@@ -621,7 +624,7 @@ async function showFinalResults(){
 async function createLiveRoom(){
  if(!liveReady()){toast('Configure Supabase URL and publishable key in app.js first.');return}
  const code=(document.getElementById('adminCode').value||'IRMA-RM-01').trim().toUpperCase();
- const {data,error}=await db.from('game_sessions').insert({code,round:1,status:'live',event:null,settings:{competition:'Milk Route',version:'5.0',model:'Indian dairy operations 60 strategy 40 simulation',startingMilkLitres:6000,startingCapital:INITIAL_CASH}}).select().single();
+ const {data,error}=await db.from('game_sessions').insert({code,round:1,status:'live',event:null,settings:{competition:'Milk Route',version:'6.0',model:'Indian dairy operations 60 strategy 40 simulation',startingMilkLitres:6000,startingCapital:INITIAL_CASH}}).select().single();
  if(error){toast('Could not create room: '+error.message);return}
  state.sessionId=data.id;state.sessionCode=code;state.round=1;state.event=data.event;state.role='admin';subscribeLive();renderEvent();refreshDisruptionPicker();render();toast('LIVE ROOM '+code+' CREATED');document.getElementById('adminRoomCode').textContent=code;go('admin')
 }
