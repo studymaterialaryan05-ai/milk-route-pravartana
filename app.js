@@ -431,7 +431,7 @@ function initSupplyChain3D(){
   const ambientParticles=new THREE.Group();scene.add(ambientParticles);
   for(let i=0;i<28;i++){const p=new THREE.Mesh(new THREE.SphereGeometry(.035,6,6),mat(0xe6e8c8));p.position.set(-14+Math.random()*28,.3+Math.random()*2,-5+Math.random()*8);ambientParticles.add(p)}
   const targetColors=[0xcce06c,0xe2b977,0x69c7d0,0xd1b171,0xe6ba76];
-  function updateStage(n){stations.forEach((st,i)=>{const active=i===n-1;st.beacon.material.color.setHex(active?targetColors[i]:0x59645b);st.group.scale.setScalar(active?1.12:1);st.beacon.scale.setScalar(active?1.5:1)})}
+  function updateStage(n){const activeStations=n===2?[1,2]:n===3?[]:[n===1?0:n===4?3:4];stations.forEach((st,i)=>{const active=activeStations.includes(i);st.beacon.material.color.setHex(active?targetColors[i]:0x59645b);st.group.scale.setScalar(active?1.12:1);st.beacon.scale.setScalar(active?1.5:1)});const routeActive=n===3;roadMat.emissive.setHex(routeActive?0x314d25:0x000000);roadMat.emissiveIntensity=routeActive?.7:0;truck.scale.setScalar(routeActive?1.12:1);arrow.material.color.setHex(routeActive?0xd8ff4f:0xd9bf57)}
   let start=performance.now(),lastWidth=0,lastHeight=0;
   function resize(){const w=canvas.clientWidth||900,h=canvas.clientHeight||300;if(w===lastWidth&&h===lastHeight)return;lastWidth=w;lastHeight=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
   const animate=now=>{
