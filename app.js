@@ -137,7 +137,7 @@ async function joinLiveRoom(){
  const {data,error}=await db.from('game_sessions').select('*').eq('code',code).maybeSingle();
  if(error||!data){toast('Live room not found. Ask the organiser for the active game code.');return false}
  if(data.status==='finished'){toast('This room is already finished.');return false}
- if(data.settings?.version!=='3.0'){toast('This room belongs to an older simulation version. Ask the organiser to create a fresh room for the five-stage dairy supply chain.');return false}
+ if(data.settings?.version!=='4.0'){toast('This room belongs to an older simulation version. Ask the organiser to create a fresh room for the five-stage dairy supply chain.');return false}
  state.sessionId=data.id;state.sessionCode=data.code;state.round=data.round;state.event=data.event;
  state.team=(document.getElementById('teamName').value||'DAIRY TITANS').toUpperCase();state.members=document.getElementById('members').value||'4 operators';
  const existing=await db.from('teams').select('*').eq('session_id',data.id).eq('name',state.team).maybeSingle();
@@ -184,7 +184,7 @@ function renderEvent(){const title=document.getElementById('eventTitle'),text=do
 function showLiveWaiting(){document.getElementById('lockBtn').style.display='none';document.getElementById('nextRoundBtn').style.display='none';toast('Decision locked. Waiting for the organiser to advance the room.')}
 
 async function startGame(){
- state.round=1;state.cash=INITIAL_CASH;state.trust=76;state.ledger=[];state.submitted=false;state.event=null;state.choices={};state.chain=initialChain();
+ state.round=1;state.cash=INITIAL_CASH;state.trust=76;state.ledger=[];state.submitted=false;state.event=null;state.choices={};state.rationale='';state.prediction={volume:'',cash:''};state.lastRoundRecord=null;state.chain=initialChain();
  if(liveReady()){if(!(await joinLiveRoom()))return}else{state.team=(document.getElementById('teamName').value||'DAIRY TITANS').toUpperCase();state.members=document.getElementById('members').value||'4 operators';setTimeout(autoDisruption,450)}
  document.getElementById('teamDisplay').textContent=state.team;document.getElementById('memberDisplay').textContent=state.members;
  go('game');renderEvent();render();renderRoundControls();if(state.submitted&&state.lastRoundRecord)renderRoundDebrief(state.lastRoundRecord);startTimer();
@@ -197,7 +197,7 @@ document.addEventListener('input',e=>{
   const spec=roundPlanInputs[state.round-1]?.find(x=>x.key===key);if(!spec)return;
   let value=Number(e.target.value);if(!Number.isFinite(value))return;value=clamp(value,spec.min,spec.max);state.choices[key]=value;
   const range=document.querySelector('input[type="range"][data-plan-key="'+key+'"]'),numeric=document.querySelector('input[type="number"][data-plan-key="'+key+'"]');
-  if(range&&e.target!==range)range.value=String(value);if(numeric&&e.target!==numeric)numeric.value=String(value);
+  if(range)range.value=String(value);if(numeric)numeric.value=String(value);
   const out=document.getElementById(key+'Value');if(out)out.textContent=formatPlanValue(spec,value);
  }
  if(e.target?.id==='teamRationale')state.rationale=e.target.value;
@@ -221,7 +221,7 @@ function renderRoundControls(){
  if(!host||!specs)return;
  host.innerHTML=specs.map((spec,index)=>{
   const current=state.choices[spec.key]==null?spec.value:Number(state.choices[spec.key]);state.choices[spec.key]=current;
-  return '<article class="decision-card stage-decision-card range-decision-card"><div class="decision-card-top"><span>LEVER '+String(index+1).padStart(2,'0')+'</span><small class="'+spec.group+'-tag">'+(spec.group==='operations'?'OPERATIONS':'STRATEGY')+'</small></div><div class="range-label-row"><h3>'+spec.label+'</h3><output id="'+spec.key+'Value">'+formatPlanValue(spec,current)+'</output></div><p>'+spec.help+'</p><div class="range-control-pair"><input type="range" min="'+spec.min+'" max="'+spec.max+'" step="'+spec.step+'" value="'+current+'" data-plan-key="'+spec.key+'" aria-label="'+spec.label+'" '+(state.submitted?'disabled':'')+'/><input class="numeric-entry" type="number" min="'+spec.min+'" max="'+spec.max+'" step="'+spec.step+'" value="'+current+'" data-plan-key="'+spec.key+'" aria-label="'+spec.label+' numeric value" '+(state.submitted?'disabled':'')+' /></div><div class="range-boundaries"><span>'+formatPlanValue(spec,spec.min)+'</span><span>'+formatPlanValue(spec,spec.max)+'</span></div></article>';
+  return '<article class="decision-card stage-decision-card range-decision-card"><div class="decision-card-top"><span>LEVER '+String(index+1).padStart(2,'0')+'</span><small class="'+spec.group+'-tag">'+(spec.group==='operations'?'OPERATIONS · 60%':'STRATEGY · 40%')+'</small></div><div class="range-label-row"><h3>'+spec.label+'</h3><output id="'+spec.key+'Value">'+formatPlanValue(spec,current)+'</output></div><p>'+spec.help+'</p><div class="range-control-pair"><input type="range" min="'+spec.min+'" max="'+spec.max+'" step="'+spec.step+'" value="'+current+'" data-plan-key="'+spec.key+'" aria-label="'+spec.label+'" '+(state.submitted?'disabled':'')+'/><input class="numeric-entry" type="number" min="'+spec.min+'" max="'+spec.max+'" step="'+spec.step+'" value="'+current+'" data-plan-key="'+spec.key+'" aria-label="'+spec.label+' numeric value" '+(state.submitted?'disabled':'')+' /></div><div class="range-boundaries"><span>'+formatPlanValue(spec,spec.min)+'</span><span>'+formatPlanValue(spec,spec.max)+'</span></div></article>';
  }).join('');
  let support=document.getElementById('planCommitment');
  if(!support){support=document.createElement('section');support.id='planCommitment';support.className='plan-commitment';host.insertAdjacentElement('afterend',support)}
@@ -387,7 +387,7 @@ async function nextRound(){
  if(liveReady()){if(state.role!=='admin'){toast('The organiser controls the shared stage. Wait for the next stage.');return}return advanceLiveRound()}
  if(!state.submitted){toast('Commit your operating plan before proceeding.');return}
  if(state.round>=5){showFinalResults();return}
- state.round++;state.submitted=false;state.choices={};state.lastRoundRecord=null;state.event=pickEvent();document.getElementById('lockBtn').style.display='block';document.getElementById('nextRoundBtn').style.display='none';
+ state.round++;state.submitted=false;state.choices={};state.rationale='';state.prediction={volume:'',cash:''};state.lastRoundRecord=null;state.event=pickEvent();document.getElementById('lockBtn').style.display='block';document.getElementById('nextRoundBtn').style.display='none';
  const debrief=document.getElementById('roundDebrief');if(debrief)debrief.style.display='none';
  renderEvent();render();renderRoundControls();startTimer();toast('Stage '+String(state.round).padStart(2,'0')+' opened.');
 }
@@ -486,7 +486,7 @@ async function showFinalResults(){
 async function createLiveRoom(){
  if(!liveReady()){toast('Configure Supabase URL and publishable key in app.js first.');return}
  const code=(document.getElementById('adminCode').value||'PRAV-OPS').trim().toUpperCase();
- const {data,error}=await db.from('game_sessions').insert({code,round:1,status:'live',event:pickEvent(),settings:{competition:'Milk Route',version:'3.0',model:'Indian dairy operations 60 strategy 40 simulation',startingMilkLitres:6000,startingCapital:INITIAL_CASH}}).select().single();
+ const {data,error}=await db.from('game_sessions').insert({code,round:1,status:'live',event:pickEvent(),settings:{competition:'Milk Route',version:'4.0',model:'Indian dairy operations 60 strategy 40 simulation',startingMilkLitres:6000,startingCapital:INITIAL_CASH}}).select().single();
  if(error){toast('Could not create room: '+error.message);return}
  state.sessionId=data.id;state.sessionCode=code;state.round=1;state.event=data.event;state.role='admin';subscribeLive();renderEvent();render();toast('LIVE ROOM '+code+' CREATED');document.getElementById('adminRoomCode').textContent=code;go('admin')
 }
@@ -574,16 +574,25 @@ function initSupplyChain3D(){
   const ambientParticles=new THREE.Group();scene.add(ambientParticles);
   for(let i=0;i<28;i++){const p=new THREE.Mesh(new THREE.SphereGeometry(.035,6,6),mat(0xe6e8c8));p.position.set(-14+Math.random()*28,.3+Math.random()*2,-5+Math.random()*8);ambientParticles.add(p)}
   const targetColors=[0xcce06c,0xe2b977,0x69c7d0,0xd1b171,0xe6ba76];
-  function updateStage(n){const activeStations=n===2?[1,2]:n===3?[]:[n===1?0:n===4?3:4];stations.forEach((st,i)=>{const active=activeStations.includes(i);st.beacon.material.color.setHex(active?targetColors[i]:0x59645b);st.group.scale.setScalar(active?1.12:1);st.beacon.scale.setScalar(active?1.5:1)});const routeActive=n===3;roadMat.emissive.setHex(routeActive?0x314d25:0x000000);roadMat.emissiveIntensity=routeActive?.7:0;truck.scale.setScalar(routeActive?1.12:1);arrow.material.color.setHex(routeActive?0xd8ff4f:0xd9bf57)}
-  let start=performance.now(),lastWidth=0,lastHeight=0;
+  let lastWidth=0,lastHeight=0,truckStartX=-12,truckTargetX=-12,truckMotionStarted=0;
+  const stageTruckPositions=[-12,0,3,6,12];
+  truck.position.set(-12,.02,3.2);
+  function updateStage(n){
+   const activeStations=n===2?[1,2]:n===3?[]:[n===1?0:n===4?3:4];
+   stations.forEach((st,index)=>{const active=activeStations.includes(index);st.beacon.material.color.setHex(active?targetColors[index]:0x59645b);st.group.scale.setScalar(active?1.12:1);st.beacon.scale.setScalar(active?1.5:1)});
+   const routeActive=n===3;roadMat.emissive.setHex(routeActive?0x314d25:0x000000);roadMat.emissiveIntensity=routeActive?.7:0;
+   truckStartX=truck.position.x;truckTargetX=stageTruckPositions[n-1]??-12;truckMotionStarted=performance.now();
+   truck.scale.setScalar(routeActive?1.12:1);arrow.material.color.setHex(routeActive?0xd8ff4f:0xd9bf57);
+  }
   function resize(){const w=canvas.clientWidth||900,h=canvas.clientHeight||300;if(w===lastWidth&&h===lastHeight)return;lastWidth=w;lastHeight=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
   const animate=now=>{
    requestAnimationFrame(animate);resize();
-   const t=(now-start)/1000;const path=(t%24)/24;
-   truck.position.set(-12+24*path,.02,3.2+Math.sin(t*2)*.04);truck.rotation.y=0;
-   (truck.userData.wheels||[]).forEach(w=>w.rotation.z=-t*2.5);
-   cow1.position.y=.32+Math.sin(t*2.2)*.04;cow2.position.y=.32+Math.sin(t*2.2+1)*.04;
-   ambientParticles.children.forEach((p,i)=>{p.position.y=.3+((t*.2+i*.19)%2.2)});
+   if(truckMotionStarted){
+    const progress=Math.min(1,(now-truckMotionStarted)/1300),eased=progress*progress*(3-2*progress);
+    truck.position.x=truckStartX+(truckTargetX-truckStartX)*eased;
+    (truck.userData.wheels||[]).forEach(w=>{w.rotation.z=progress<1?eased*2.8:0});
+    if(progress>=1){truck.position.x=truckTargetX;truckMotionStarted=0;(truck.userData.wheels||[]).forEach(w=>w.rotation.z=0)}
+   }
    renderer.render(scene,camera);
   };
   canvas.dataset.ready='1';window.supplyChain3DUpdate=updateStage;updateStage(state.round||1);resize();requestAnimationFrame(animate);
