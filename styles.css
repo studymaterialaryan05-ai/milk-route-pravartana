@@ -154,3 +154,85 @@
 .team-score-split>div:last-child b{color:#e2bc7b}
 @media(max-width:900px){.stage-decision-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:620px){.stage-decision-grid,.prediction-grid,.score-split{grid-template-columns:1fr}.range-decision-card>p{min-height:0}.range-control-pair{grid-template-columns:minmax(0,1fr) 88px}.range-control-pair input[type=number]{width:88px}.simulation-weight-strip{flex-wrap:wrap}.simulation-weight-strip>small{width:100%;margin-left:0}.team-score-split{grid-template-columns:1fr 1fr}}
+
+/* Distinct experiential exercise formats for the five dairy operations stages */
+.exercise-heading{padding:18px 20px;margin:0 0 14px;border:1px solid #42523d;border-radius:11px;background:linear-gradient(115deg,#1a281b,#101712)}
+.exercise-heading>span{font:9px var(--mono);letter-spacing:.13em;color:var(--lime)}
+.exercise-heading h3{font-size:22px;letter-spacing:-.03em;margin:7px 0}
+.exercise-heading p{font-size:11px;line-height:1.7;color:#b8c3b8;margin:0;max-width:950px}
+.exercise-brief-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:12px 0}
+.exercise-brief-grid>div{padding:13px;border:1px solid var(--line);border-radius:8px;background:#101713}
+.exercise-brief-grid b,.exercise-brief-grid span{display:block}
+.exercise-brief-grid b{font:10px var(--mono);color:var(--lime);margin-bottom:7px}
+.exercise-brief-grid span{font-size:10px;line-height:1.55;color:var(--muted)}
+.procurement-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.procurement-offer{padding:15px;border:1px solid #465343;border-radius:10px;background:linear-gradient(160deg,#151e17,#0d130f)}
+.procurement-offer-title{margin-bottom:13px}
+.procurement-offer-title span,.procurement-offer-title small{display:block}
+.procurement-offer-title span{font-size:14px;font-weight:700}
+.procurement-offer-title small{font-size:9px;color:var(--muted);margin-top:4px}
+.exercise-field{display:block;margin:9px 0;min-width:0}
+.exercise-field>span{display:block;color:#cbd4c9;font:9px var(--mono);letter-spacing:.04em;margin-bottom:6px}
+.exercise-input-line{display:flex;align-items:center;gap:8px}
+.exercise-input-line input{width:100%;min-width:0;padding:10px;background:#080d09;border:1px solid var(--line);border-radius:6px;color:var(--text);font:600 13px var(--mono);outline:none}
+.exercise-input-line input:focus,.exercise-field select:focus{border-color:var(--lime)}
+.exercise-input-line small{white-space:nowrap;color:var(--lime);font:9px var(--mono)}
+.exercise-field em{display:block;font-style:normal;font-size:9px;line-height:1.5;color:#849085;margin-top:5px}
+.exercise-field select{width:100%;padding:10px 8px;background:#080d09;border:1px solid var(--line);border-radius:6px;color:var(--text);font-size:10px;outline:none}
+.exercise-support-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:13px 0}
+.exercise-live-preview{margin:12px 0;padding:13px 15px;border:1px solid #596d46;border-left:3px solid var(--lime);border-radius:7px;background:#172116;color:#d6e3d2;font-size:11px;line-height:1.6}
+.quality-lab-board{display:grid;gap:10px}
+.quality-lot-card{padding:15px;border:1px solid var(--line);border-radius:10px;background:#101713}
+.quality-lot-head{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.quality-lot-head b{font:600 11px var(--mono);color:#dce7da}
+.quality-lot-head span{font:9px var(--mono);color:var(--lime)}
+.quality-readings{margin:10px 0;padding:9px 11px;border-radius:6px;background:#080d09;color:#b8c5b8;font:10px var(--mono);line-height:1.6}
+.quality-lot-card>p{font-size:10px;color:var(--muted);line-height:1.55;margin:7px 0 12px}
+.quality-decisions{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.route-network-board{padding:16px;border:1px solid var(--line);border-radius:10px;background:#101713}
+.route-network-spine{display:flex;align-items:center;gap:10px;margin-bottom:15px;color:var(--lime);font:9px var(--mono);letter-spacing:.07em}
+.route-network-spine i{height:1px;flex:1;background:linear-gradient(90deg,#6c8756,#6ab5b3)}
+.route-network-spine b{color:#bdd0bd;font-weight:500}
+.route-plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.route-plan-card{padding:13px;border:1px solid #344438;border-radius:8px;background:#0b110d}
+.route-plan-title span,.route-plan-title small{display:block}
+.route-plan-title span{font:600 11px var(--mono);color:var(--lime)}
+.route-plan-title small{font-size:9px;color:var(--muted);margin-top:5px;line-height:1.5}
+.route-capacity-note{margin:10px 0;padding:7px;background:#17231a;border-radius:5px;color:#b7c8b0;font:9px var(--mono)}
+.plant-constraint-strip{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;margin:12px 0}
+.plant-constraint-strip>div{padding:12px;border:1px solid var(--line);border-radius:7px;background:#101713}
+.plant-constraint-strip span,.plant-constraint-strip b{display:block}
+.plant-constraint-strip span{font:8px var(--mono);color:var(--muted)}
+.plant-constraint-strip b{font:600 12px var(--mono);margin-top:6px;color:var(--lime)}
+.plant-constraint-strip>div:last-child b{font-size:9px;color:#e2bc7b}
+.production-board{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#101713}
+.production-board-head,.production-board-row{display:grid;grid-template-columns:1.3fr 1fr .8fr;gap:12px;align-items:center;padding:11px 13px}
+.production-board-head{background:#1b281d;color:var(--lime);font:8px var(--mono);letter-spacing:.08em}
+.production-board-row{border-top:1px solid var(--line)}
+.production-board-row>div:first-child b,.production-board-row>div:first-child small{display:block}
+.production-board-row>div:first-child b{font-size:11px}
+.production-board-row>div:first-child small{font-size:9px;color:var(--muted);margin-top:4px;line-height:1.4}
+.production-board-row .exercise-field{margin:0}
+.production-board-row .exercise-field>span{display:none}
+.production-board-row>strong{font:600 12px var(--mono);color:var(--lime);text-align:right}
+.channel-allocation-board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.channel-allocation-card{padding:15px;border:1px solid var(--line);border-radius:9px;background:linear-gradient(140deg,#151e17,#0d130f)}
+.channel-allocation-card>span,.channel-allocation-card>b,.channel-allocation-card>small{display:block}
+.channel-allocation-card>span{font-weight:700;font-size:13px}
+.channel-allocation-card>b{font:10px var(--mono);color:var(--lime);margin-top:5px}
+.channel-allocation-card>small{font-size:9px;color:var(--muted);margin-top:4px}
+.alert-heading-line{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+#eventSeverity{font:9px var(--mono);letter-spacing:.08em;color:var(--muted)}
+.alert.surprise-active{border-color:#c28c45;background:linear-gradient(110deg,#332414,#1a1711)}
+.alert.surprise-active #eventSeverity{color:#ffd18a}
+.admin-disruption-console{margin:23px 0 16px;padding:18px;border:1px solid #775637;border-radius:12px;background:linear-gradient(110deg,#211a13,#111713);display:grid;grid-template-columns:1.2fr 1fr;gap:14px;align-items:end}
+.admin-console-kicker{font:9px var(--mono);letter-spacing:.12em;color:#e6b66e}
+.admin-disruption-console h3{font-size:17px;margin:6px 0}
+.admin-disruption-console p{font-size:10px;color:var(--muted);line-height:1.55;margin:0}
+.disruption-picker-label{font:9px var(--mono);letter-spacing:.06em;color:var(--muted)}
+.disruption-picker-label select{display:block;width:100%;margin-top:7px;padding:11px;background:#090e0b;border:1px solid #57452f;border-radius:6px;color:var(--text);font-size:10px}
+.admin-disruption-actions{grid-column:1/-1;display:flex;align-items:center;gap:13px}
+.admin-disruption-actions span{font:9px var(--mono);color:#d5b17a}
+.admin-disruption-actions button:disabled,.disruption-picker-label select:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:900px){.procurement-board,.route-plan-grid{grid-template-columns:1fr 1fr}.admin-disruption-console{grid-template-columns:1fr}}
+@media(max-width:620px){.procurement-board,.route-plan-grid,.exercise-brief-grid,.exercise-support-row,.quality-decisions,.channel-allocation-board{grid-template-columns:1fr}.plant-constraint-strip{grid-template-columns:1fr 1fr}.plant-constraint-strip>div:last-child{grid-column:1/-1}.production-board-head,.production-board-row{grid-template-columns:1fr 1fr}.production-board-head span:last-child,.production-board-row>strong{display:none}.admin-disruption-actions{align-items:flex-start;flex-direction:column}.quality-lot-head{align-items:flex-start;flex-direction:column}}
