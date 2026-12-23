@@ -552,9 +552,24 @@ async function nextRound(){
 }
 async function advanceLiveRound(){
  if(!liveReady()||!state.sessionId)return;
- if(state.round>=5){const {error}=await db.from('game_sessions').update({status:'finished'}).eq('id',state.sessionId).eq('organiser_id',(await db.auth.getUser()).data.user.id);if(error){toast('Could not close the room: '+error.message);return}clearInterval(window.tick);go('admin');await renderOrganiserPerformanceDashboard();toast('Simulation complete. Team performance dashboard is ready.');return}
+ // Do not let the organiser accidentally skip teams that have not submitted this stage.
+ const {data:teams,error:teamsError}=await db.from('teams').select('id,decisions').eq('session_id',state.sessionId);
+ if(teamsError){toast('Could not verify team submissions: '+teamsError.message);return}
+ if(!teams?.length){toast('At least one team must join before the room can advance.');return}
+ const pending=teams.filter(team=>!team.decisions?.[String(state.round)]?.submitted);
+ if(pending.length){
+  toast(pending.length+' team'+(pending.length===1?' is':'s are')+' still working. Wait for every team to submit this stage.');
+  return;
+ }
+ const identity=await db.auth.getUser();
+ if(identity.error||!identity.data.user){toast('Organiser sign-in expired. Refresh and reconnect.');return}
+ if(state.round>=5){
+  const {error}=await db.from('game_sessions').update({status:'finished'}).eq('id',state.sessionId).eq('organiser_id',identity.data.user.id);
+  if(error){toast('Could not close the room: '+error.message);return}
+  clearInterval(window.tick);go('admin');await renderOrganiserPerformanceDashboard();toast('Simulation complete. Team performance dashboard is ready.');return;
+ }
  const next=state.round+1;
- const {error}=await db.from('game_sessions').update({round:next,event:null,status:'live'}).eq('id',state.sessionId).eq('organiser_id',(await db.auth.getUser()).data.user.id);
+ const {error}=await db.from('game_sessions').update({round:next,event:null,status:'live'}).eq('id',state.sessionId).eq('organiser_id',identity.data.user.id);
  if(error)toast('Could not advance: '+error.message);else toast('Room advanced to stage '+String(next).padStart(2,'0'));
 }
 function render(){
