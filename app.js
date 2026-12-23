@@ -672,7 +672,26 @@ async function connectAdmin(){
  const code=(document.getElementById('adminCode').value||'IRMA-RM-01').trim().toUpperCase();const {data,error}=await db.from('game_sessions').select('*').eq('code',code).maybeSingle();if(error||!data){toast('Room not found. Create it first.');return}
  state.sessionId=data.id;state.sessionCode=code;state.round=data.round;state.event=data.event;state.role='admin';subscribeLive();renderEvent();refreshDisruptionPicker();render();document.getElementById('adminRoomCode').textContent=code;await refreshLeaderboard();toast('Connected to live room '+code);go('admin')
 }
-function endGame(){if(!window.confirm('Are you sure you want to exit the simulation? Your team may lose its current unsaved progress.'))return;clearInterval(window.tick);if(state.round>=5&&state.submitted)showFinalResults();else{go('landing');toast('Simulation exited.')}}
+function endGame(){
+ const message=state.submitted?'Your committed decisions are saved. You can return to the simulation later.':'Your current stage has not been committed. Leaving now may discard this stage’s decisions.';
+ let modal=document.getElementById('exitConfirmModal');
+ if(!modal){
+  modal=document.createElement('div');modal.id='exitConfirmModal';modal.className='exit-confirm-overlay';modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-labelledby','exitConfirmTitle');
+  modal.innerHTML='<div class="exit-confirm-card"><span class="eyebrow">SIMULATION CONTROL</span><h2 id="exitConfirmTitle">Leave the milk route?</h2><p id="exitConfirmMessage"></p><div class="exit-confirm-actions"><button type="button" class="btn ghost" id="exitStayBtn">STAY IN SIMULATION</button><button type="button" class="btn primary" id="exitLeaveBtn">EXIT SIMULATION</button></div></div>';
+  document.body.appendChild(modal);
+  modal.addEventListener('click',event=>{if(event.target===modal)closeExitConfirm()});
+  modal.querySelector('#exitStayBtn').addEventListener('click',closeExitConfirm);
+  modal.querySelector('#exitLeaveBtn').addEventListener('click',confirmExitGame);
+ }
+ document.getElementById('exitConfirmMessage').textContent=message;
+ modal.classList.add('visible');modal.querySelector('#exitStayBtn').focus();
+}
+function closeExitConfirm(){const modal=document.getElementById('exitConfirmModal');if(modal){modal.classList.remove('visible')}}
+function confirmExitGame(){
+ closeExitConfirm();clearInterval(window.tick);
+ if(state.round>=5&&state.submitted)showFinalResults();
+ else{go('landing');toast('Simulation exited.')}
+}
 function resetDemo(){location.reload()}
 function toast(t){const el=document.getElementById('toast');if(!el)return;el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}
 
