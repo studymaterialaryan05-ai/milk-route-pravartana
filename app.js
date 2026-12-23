@@ -253,7 +253,7 @@ function handleSession(row){
 }
 async function refreshLeaderboard(){
  if(!liveReady()||!state.sessionId)return;
- const {data}=await db.from('teams').select('id,name,score,alive').eq('session_id',state.sessionId).order('score',{ascending:false});
+ const {data,error}=await db.rpc('get_team_leaderboard',{p_session_id:state.sessionId});if(error){console.warn('Leaderboard unavailable:',error.message);return}
  if(!data)return;
  const me=data.find(x=>x.id===state.teamId);if(me){state.rank='#'+(data.findIndex(x=>x.id===state.teamId)+1);document.getElementById('rank').textContent=state.rank}
  const alive=data.filter(x=>x.alive!==false);const adminAlive=document.getElementById('adminAlive');if(adminAlive)adminAlive.textContent=alive.length;const adminTeams=document.getElementById('adminTeams');if(adminTeams)adminTeams.innerHTML=data.length?data.map((x,i)=>'<div class="admin-team-row"><div><b>#'+(i+1)+' '+x.name+'</b><small>'+((x.alive!==false)?'ACTIVE':'ELIMINATED')+'</small></div><strong>'+Math.round(Number(x.score||0))+' CPI</strong></div>').join(''):'<div class="muted small">No teams connected yet.</div>';const el=document.getElementById('leaderboardRows');if(el&&data.length)el.innerHTML=data.map((x,i)=>'<div class="leader-row '+(x.id===state.teamId?'current':'')+'"><div class="leader-rank">#'+(i+1)+'</div><div class="leader-team">'+x.name+(x.id===state.teamId?'<span class="leader-note">YOUR TEAM</span>':'')+'</div><div class="leader-score">'+Math.round(Number(x.score||0))+' CPI</div><div class="leader-status">'+(i===0?'LEADING':x.alive?'ACTIVE':'ELIMINATED')+'</div></div>').join('');
