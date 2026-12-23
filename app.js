@@ -721,7 +721,7 @@ function initSupplyChain3D(){
   bx(society,-1.95,.1,-.9,.9,.12,.7,steel);
   for(let x=-.9;x<=.9;x+=.6){cylinder(society,x,.42,-1.25,.18,.18,.6,steel);cylinder(society,x,.76,-1.25,.2,.2,.1,steel)}
   cy(society,1.55,.12,1.2,.2,.16,.24,terracotta,12);
-  cy(society,1.55,.38,1.2,.24,.24,.18,bushMat,12);
+  cy(society,1.55,.38,1.2,.24,.24,.18,mat(0x3f8035,.95),12);
   // 03 CHILLING: blue water basin with yellow railing, twin stainless coolers with drop emblems and an overhead pipe.
   const chill=station(0,-1.35,'CHILLING',0x63b8c1);
   cy(chill,0,.06,0,1.6,1.6,.12,concrete,40);
