@@ -670,11 +670,11 @@ function initSupplyChain3D(){
    const beacon=new THREE.Mesh(new THREE.SphereGeometry(.22,20,20),mat(color,.3,.2));beacon.position.y=2.6;g.add(beacon);
    stations.push({group:g,beacon,base:color,label});return g;
   }
-  // 01 FARM: dairy shed, feed stacks, water trough and two detailed stylised cows.
-  const farm=station(-12,-1.35,'FARM',0xa9b56c);
-  box(farm,0,.95,0,3.2,1.8,2.2,wood);const roof=new THREE.Mesh(new THREE.ConeGeometry(2.5,1.45,4),red);roof.rotation.y=Math.PI/4;roof.position.set(0,2.55,0);farm.add(roof);
-  box(farm,-1.55,.9,0,.16,1.5,1.9,black);box(farm,1.55,.9,0,.16,1.5,1.9,black);
-  cylinder(farm,-1.5,.4,1.35,.32,.32,.55,yellow);cylinder(farm,-.7,.4,1.35,.32,.32,.55,yellow);
+  // Shared materials and small-part helpers. Small details skip shadow casting to keep the GPU cost low.
+  const glass=mat(0x9fd3dc,.12,.3),roofDark=mat(0x3d4441,.75),straw=mat(0xd9b85f,.95),barnWood=mat(0x8a5f3f,.85),trim=mat(0xf4efe0,.6),ink=mat(0x1b2220,.6),concrete=mat(0x8f9690,.9),chrome=mat(0xdde5e6,.25,.85),pipeMat=mat(0x9aa6a8,.35,.8),lampWarm=mat(0xfff1c0,.3),awningRed=mat(0xc9493a,.7);
+  function bx(p,x,y,z,w,h,d,m,shadow=false){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=shadow;o.receiveShadow=true;p.add(o);return o}
+  function cy(p,x,y,z,rt,rb,h,m,seg=16,shadow=false){const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),m);o.position.set(x,y,z);o.castShadow=shadow;o.receiveShadow=true;p.add(o);return o}
+  function prism(p,x,y,z,w,h,d,m){const s=new THREE.Shape();s.moveTo(-w/2,0);s.lineTo(w/2,0);s.lineTo(0,h);s.closePath();const g=new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:false});g.translate(0,0,-d/2);const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;p.add(o);return o}
   function cow(parent,x,z,scale=1){
    const c=new THREE.Group();c.position.set(x,.32,z);c.scale.setScalar(scale);parent.add(c);
    const body=new THREE.Mesh(new THREE.SphereGeometry(.68,24,18),white);body.scale.set(1.25,.75,.7);body.castShadow=true;c.add(body);
@@ -686,36 +686,76 @@ function initSupplyChain3D(){
    for(const xx of [-.48,.48])for(const zz of [-.34,.34]){const leg=new THREE.Mesh(new THREE.CylinderGeometry(.07,.09,.48,10),black);leg.position.set(xx,-.38,zz);leg.castShadow=true;c.add(leg)}
    const udder=new THREE.Mesh(new THREE.SphereGeometry(.2,14,10),red);udder.position.set(-.18,-.35,0);c.add(udder);return c;
   }
-  const cow1=cow(farm,-.8,-.95,.85),cow2=cow(farm,.95,-.92,.72);cow2.rotation.y=Math.PI;
-  // 02 VILLAGE COOPERATIVE: weighing and milk collection counter.
+  // 01 FARM: pitched-roof barn with a hayloft, glass side windows, a grain silo, hay bales, a fence and two cows.
+  const farm=station(-12,-1.35,'FARM',0xa9b56c);
+  box(farm,0,.95,0,3.2,1.9,2.2,barnWood);
+  prism(farm,0,1.9,0,3.6,1.25,2.5,red);
+  bx(farm,0,.72,1.11,.9,1.3,.06,ink);
+  bx(farm,0,1.6,1.11,.5,.42,.06,trim);
+  bx(farm,0,1.6,1.14,.04,.42,.02,ink);
+  for(const s of [-1,1]){bx(farm,s*1.61,1.05,0,.06,.5,.6,glass);bx(farm,s*1.64,.78,0,.08,.06,.72,trim)}
+  cy(farm,-2.2,1.2,-.5,.4,.4,2.4,chrome,20,true);
+  cy(farm,-2.2,2.5,-.5,0,.44,.5,roofDark,20,true);
+  const bale1=cy(farm,1.9,.3,1.3,.3,.3,.6,straw,16);bale1.rotation.z=Math.PI/2;
+  const bale2=cy(farm,1.9,.3,.6,.3,.3,.6,straw,16);bale2.rotation.z=Math.PI/2;
+  bx(farm,1.9,.85,.95,.6,.6,.6,straw);
+  for(let x=-1.5;x<=1.51;x+=.75)bx(farm,x,.4,2.4,.07,.8,.07,wood);
+  bx(farm,0,.72,2.4,3.2,.06,.06,wood);bx(farm,0,.38,2.4,3.2,.06,.06,wood);
+  const cow1=cow(farm,-.6,1.7,.8),cow2=cow(farm,.9,1.75,.7);cow2.rotation.y=Math.PI;
+  // 02 VILLAGE COOPERATIVE: sloped-roof collection office with a sign, windows, weighing scale and milk churns.
   const society=station(-6,-1.35,'SOCIETY',0xd0a45e);
-  box(society,0,.8,0,2.8,1.5,2.1,cream);box(society,0,1.65,0,3,.18,2.3,red);box(society,0,.7,1.08,.85,.9,.08,wood);
+  box(society,0,.8,0,2.8,1.6,2.1,cream);
+  prism(society,0,1.6,0,3.2,.75,2.5,red);
+  bx(society,0,.62,1.07,.72,1.1,.06,wood);
+  for(const s of [-1,1])bx(society,s*.88,.95,1.07,.6,.5,.05,glass);
+  bx(society,0,1.4,1.1,2.2,.3,.05,ink);
+  bx(society,-1.95,.1,-.9,.9,.12,.7,steel);
   for(let x=-.9;x<=.9;x+=.6){cylinder(society,x,.42,-1.25,.18,.18,.6,steel);cylinder(society,x,.76,-1.25,.2,.2,.1,steel)}
-  // 03 CHILLING: stainless bulk milk coolers and refrigeration equipment.
+  // 03 CHILLING: concrete plinth, twin stainless bulk coolers with banding, and a control cabinet with a display.
   const chill=station(0,-1.35,'CHILLING',0x63b8c1);
-  for(let x of [-.75,.75]){cylinder(chill,x,1.05,0,.58,.58,1.65,steel,32);const lid=new THREE.Mesh(new THREE.CylinderGeometry(.59,.59,.1,32),white);lid.position.set(x,1.9,0);chill.add(lid);cylinder(chill,x,.21,0,.07,.07,.3,black)}
+  bx(chill,0,.1,0,2.3,.2,1.7,concrete);
+  for(let x of [-.75,.75]){cylinder(chill,x,1.05,0,.58,.58,1.65,steel,32);const lid=new THREE.Mesh(new THREE.CylinderGeometry(.59,.59,.1,32),white);lid.position.set(x,1.9,0);chill.add(lid);cylinder(chill,x,.21,0,.07,.07,.3,black);cy(chill,x,1.3,0,.6,.6,.06,pipeMat,32);cy(chill,x,.8,0,.6,.6,.06,pipeMat,32)}
   box(chill,0,.6,-.95,1.7,1.1,.45,blue);
-  // 04 PROCESSING PLANT: receiving bay, production hall, silos and stack.
+  bx(chill,0,.6,-1.19,1.2,.7,.02,ink);
+  bx(chill,-.45,.82,-1.2,.35,.2,.02,mat(0x69c7d0,.2,.3));
+  // 04 PROCESSING PLANT: production hall with a roll-up receiving bay, canopy, windows, twin silos and a stack.
   const plant=station(6,-1.35,'PLANT',0xc4a56d);
-  box(plant,0,1.15,0,3.4,2.3,2.9,cream);box(plant,0,2.35,0,3.7,.18,3.1,blue);
-  for(let x of [-1.05,0,1.05])cylinder(plant,x,2.8,-.7,.32,.32,1.3,steel,24);
-  const stack=cylinder(plant,1.25,2.35,1.1,.18,.18,2.2,red);stack.position.y=2.35;
-  // 05 MARKET: distributor warehouse and a chilled retail counter.
+  box(plant,0,1.15,0,3.4,2.3,2.9,cream);
+  box(plant,0,2.35,0,3.7,.18,3.1,blue);
+  for(const x of [-1.05,0,1.05]){cylinder(plant,x,2.8,-.7,.32,.32,1.3,steel,24);cy(plant,x,3.5,-.7,0,.34,.35,roofDark,24)}
+  cylinder(plant,1.25,2.35,1.1,.18,.18,2.2,red);cy(plant,1.25,3.47,1.1,.22,.22,.1,ink,16);
+  bx(plant,0,.8,1.46,1.5,1.4,.05,ink);
+  for(const y of [.5,.8,1.1])bx(plant,0,y,1.49,1.5,.04,.02,concrete);
+  bx(plant,0,1.6,1.8,2.2,.08,.6,blue);
+  for(const s of [-1,1])bx(plant,s*1.15,1.7,1.46,.6,.6,.04,glass);
+  // 05 MARKET: distributor shop with striped awning, sign, shop windows, door and stacked crates out front.
   const market=station(12,-1.35,'MARKET',0xd5a56f);
-  box(market,0,.85,0,3.3,1.7,2.6,red);box(market,0,1.8,0,3.5,.18,2.8,cream);box(market,0,.75,1.34,1.1,1.2,.08,black);
-  for(let x=-.95;x<=.95;x+=.63)for(let z of [-.7,.7])box(market,x,.3,z,.38,.55,.38,cream);
-  // Milk tanker truck on the road. It continuously travels through the five nodes.
+  box(market,0,.85,0,3.3,1.7,2.6,red);
+  box(market,0,1.8,0,3.5,.18,2.8,cream);
+  bx(market,0,1.55,1.31,2.4,.3,.04,ink);
+  for(let i=0;i<5;i++)bx(market,-1.3+i*.65,1.2,1.6,.65,.08,.4,i%2?cream:awningRed);
+  for(const s of [-1,1])bx(market,s*1.0,.75,1.31,.8,.6,.04,glass);
+  bx(market,0,.6,1.32,.55,1.2,.04,black);
+  for(const x of [-1.5,-.9,1.2])bx(market,x,.22,1.95,.5,.44,.5,cream);
+  // Milk tanker truck on the road: cab with windscreen, headlights, banded tank, exhaust and wheels.
   const truck=new THREE.Group();scene.add(truck);
-  box(truck,-.3,.55,0,2.4,.45,.9,black);box(truck,.65,.95,0,.85,1.15,.82,blue);
-  const cabinGlass=box(truck,.68,1.08,.43,.48,.48,.04,mat(0x9ac7d2,.2,.1));cabinGlass.rotation.y=0;
+  box(truck,-.3,.4,0,2.7,.3,.9,black);
+  box(truck,.7,.95,0,.85,1.15,.9,blue);
+  bx(truck,.7,1.56,0,.92,.08,.98,ink);
+  bx(truck,1.135,1.02,0,.04,.46,.72,glass);
+  bx(truck,1.22,.42,0,.1,.2,1,ink);
+  for(const z of [-.36,.36])bx(truck,1.15,.75,z,.03,.1,.14,lampWarm);
   const tank=cylinder(truck,-.55,1.12,0,.52,.52,1.55,steel,32);tank.rotation.z=Math.PI/2;tank.scale.x=1.25;
+  for(const x of [-1.1,-.3]){const band=cy(truck,x,1.12,0,.56,.56,.05,pipeMat,32);band.rotation.z=Math.PI/2}
+  cy(truck,-.55,1.66,0,.12,.12,.08,ink,16);
+  cy(truck,.25,1.9,-.35,.05,.05,.6,ink,10);
   for(const x of [-1,.75])for(const z of [-.53,.53]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.16,20),black);wheel.rotation.x=Math.PI/2;wheel.position.set(x,.3,z);wheel.castShadow=true;truck.add(wheel);truck.userData.wheels=(truck.userData.wheels||[]).concat(wheel)}
-  const arrow=new THREE.Mesh(new THREE.ConeGeometry(.18,.5,12),yellow);arrow.rotation.z=-Math.PI/2;arrow.position.set(1.25,1.05,0);truck.add(arrow);
+  const arrow=new THREE.Mesh(new THREE.ConeGeometry(.18,.5,12),yellow);arrow.rotation.z=-Math.PI/2;arrow.position.set(1.4,1.05,0);truck.add(arrow);
   const ambientParticles=new THREE.Group();scene.add(ambientParticles);
   for(let i=0;i<28;i++){const p=new THREE.Mesh(new THREE.SphereGeometry(.035,6,6),mat(0xe6e8c8));p.position.set(-14+Math.random()*28,.3+Math.random()*2,-5+Math.random()*8);ambientParticles.add(p)}
   const targetColors=[0xcce06c,0xe2b977,0x69c7d0,0xd1b171,0xe6ba76];
   let lastWidth=0,lastHeight=0,truckStartX=-12,truckTargetX=-12,truckMotionStarted=0;
-  const stageTruckPositions=[-12,0,3,6,12];
+  const stageTruckPositions=[-12,-6,0,6,12];// stage n drives the truck to station n, one step forward per level
   truck.position.set(-12,.02,3.2);
   function updateStage(n){
    const activeStations=n===2?[1,2]:n===3?[]:[n===1?0:n===4?3:4];
