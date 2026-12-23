@@ -172,14 +172,24 @@ async function initLive(){
 }
 async function verifyOrganiserSession(session){
  const email=(session?.user?.email||'').toLowerCase();
+ const isGuest=Boolean(session?.user?.is_anonymous);
  organiserVerified=Boolean(session&&email===ORGANISER_EMAIL);
  const controls=document.getElementById('organiserControls'),status=document.getElementById('organiserAuthStatus');
  const signout=document.getElementById('organiserSignOutBtn'),otp=document.getElementById('organiserOtpBtn');
  if(controls)controls.hidden=!organiserVerified;
- if(signout)signout.style.display=session?'inline-flex':'none';
- if(otp)otp.style.display=session?'none':'inline-flex';
- if(status)status.textContent=organiserVerified?'Signed in as '+email+'. Organiser controls unlocked.':session?'This account is not authorised for MILK ROUTE organiser access.':'Sign in is required before organiser controls become available.';
- if(session&&!organiserVerified)await db.auth.signOut();
+ if(signout)signout.style.display=organiserVerified?'inline-flex':'none';
+ if(otp)otp.style.display=organiserVerified?'none':'inline-flex';
+ if(status)status.textContent=organiserVerified?'Signed in as '+email+'. Organiser controls unlocked.':isGuest?'This browser has a participant guest session. Organiser sign-in is separate.':'Sign in is required before organiser controls become available.';
+ if(session&&!isGuest&&!organiserVerified)await db.auth.signOut();
+}
+async function ensureParticipantAuth(){
+ if(!liveReady())return false;
+ const {data:{session}}=await db.auth.getSession();
+ if(session?.user?.is_anonymous)return true;
+ if(session?.user?.email===ORGANISER_EMAIL){toast('Sign out of the organiser portal before joining as a participant on this browser.');return false}
+ const {data,error}=await db.auth.signInAnonymously();
+ if(error||!data?.user){toast('Could not create a secure participant session: '+(error?.message||'Please retry.'));return false}
+ return true;
 }
 async function sendOrganiserOtp(){
  if(!liveReady()){toast('Live connection is not available.');return}
@@ -193,39 +203,31 @@ function requireOrganiser(){if(!organiserVerified){toast('Sign in with the autho
 
 async function joinLiveRoom(){
  if(!liveReady())return false;
+ if(!(await ensureParticipantAuth()))return false;
  const {data,error}=await db.from('game_sessions').select('*').eq('status','live').filter('settings->>version','eq','6.0').order('created_at',{ascending:false}).limit(1).maybeSingle();
  if(error||!data){toast('No active MILK ROUTE session is open yet. Please wait for the organiser to open the game.');return false}
- if(data.status==='finished'){toast('This room is already finished.');return false}
- if(data.settings?.version!=='6.0'){toast('This room belongs to an older simulation version. Ask the organiser to create a fresh room for the five-stage dairy supply chain.');return false}
+ if(data.status!=='live'||data.settings?.version!=='6.0'){toast('This room is not open for the current five-stage simulation.');return false}
  state.sessionId=data.id;state.sessionCode=data.code;state.round=data.round;state.event=data.event;
- state.team=(document.getElementById('teamName').value||'DAIRY TITANS').trim().toUpperCase();state.members=(document.getElementById('members').value||'').trim();
- const roster=state.members.split(',').map(n=>n.trim()).filter(Boolean);
- const normaliseName=n=>n.normalize('NFKC').toLocaleLowerCase().replace(/\\s+/g,' ').trim();
- const {data:registeredTeams,error:rosterError}=await db.from('teams').select('id,name,members').eq('session_id',data.id);
- if(rosterError){toast('Could not verify team allocation. Please try again.');return false}
- const existingTeam=(registeredTeams||[]).find(t=>normaliseName(t.name)===normaliseName(state.team));
- if(existingTeam){
-  const oldMembers=(existingTeam.members||'').split(',').map(n=>normaliseName(n)).filter(Boolean);
-  const newMembers=roster.map(normaliseName);
-  if(oldMembers.length!==newMembers.length||oldMembers.some((n,i)=>n!==newMembers[i])){
-   toast('This team name is already registered with a different member list. Contact the organiser.');return false;
-  }
-  state.teamId=existingTeam.id;
- }else{
-  const usedNames=new Set((registeredTeams||[]).flatMap(t=>(t.members||'').split(',').map(normaliseName).filter(Boolean)));
-  const conflicts=roster.filter(n=>usedNames.has(normaliseName(n)));
-  if(conflicts.length){toast('Already allocated to another team: '+conflicts.join(', ')+'. Contact the organiser.');return false}
- }
- const existing=existingTeam?{data:await db.from('teams').select('*').eq('id',existingTeam.id).single().then(r=>r.data)}:{data:null};
- if(existing.data){
-  state.teamId=existing.data.id;state.cash=Number(existing.data.cash);state.trust=Number(existing.data.trust);
-  const saved=existing.data.decisions||{};state.submitted=Boolean(saved[String(state.round)]?.submitted);
-  state.ledger=Array.isArray(saved.ledger)?saved.ledger:[];state.chain=saved.chain||initialChain();state.choices=saved[String(state.round)]?.inputs||{};state.rationale=saved[String(state.round)]?.rationale||'';state.prediction=saved[String(state.round)]?.prediction||{volume:'',cash:''};state.lastRoundRecord=saved[String(state.round)]||null;
- }else{
-  state.cash=INITIAL_CASH;state.trust=76;state.ledger=[];state.chain=initialChain();state.submitted=false;state.lastRoundRecord=null;state.rationale='';state.prediction={volume:'',cash:''};
-  const ins=await db.from('teams').insert({session_id:data.id,name:state.team,members:state.members,cash:INITIAL_CASH,trust:76,decisions:{ledger:[],chain:state.chain}}).select().single();
-  if(ins.error){toast('Could not register team: '+ins.error.message);return false}state.teamId=ins.data.id;
- }
+ state.team=(document.getElementById('teamName').value||'DAIRY TITANS').trim().toUpperCase();
+ state.members=(document.getElementById('members').value||'').trim();
+ const registration=await db.rpc('register_milk_route_team',{p_session_id:data.id,p_team_name:state.team,p_members:state.members});
+ if(registration.error||!registration.data){toast('Team registration failed: '+(registration.error?.message||'Please try again.'));return false}
+ state.teamId=registration.data;
+ const claim=await db.rpc('claim_team_device',{p_team_id:state.teamId});
+ if(claim.error||claim.data!==true){toast('This team is already active on another device. Use the original device or contact the organiser.');return false}
+ const {data:team,error:teamError}=await db.from('teams').select('*').eq('id',state.teamId).single();
+ if(teamError||!team){toast('Could not load your team workspace: '+(teamError?.message||'Please retry.'));return false}
+ state.cash=Number(team.cash);state.trust=Number(team.trust);
+ const saved=team.decisions||{};state.submitted=Boolean(saved[String(state.round)]?.submitted);
+ state.ledger=Array.isArray(saved.ledger)?saved.ledger:[];state.chain=saved.chain||initialChain();
+ state.choices=saved[String(state.round)]?.inputs||{};state.rationale=saved[String(state.round)]?.rationale||'';
+ state.prediction=saved[String(state.round)]?.prediction||{volume:'',cash:''};state.lastRoundRecord=saved[String(state.round)]||null;
+ if(window.teamHeartbeatTimer)clearInterval(window.teamHeartbeatTimer);
+ window.teamHeartbeatTimer=setInterval(async()=>{
+  if(!state.teamId)return;
+  const beat=await db.rpc('heartbeat_team_device',{p_team_id:state.teamId});
+  if(beat.error||beat.data!==true){clearInterval(window.teamHeartbeatTimer);window.teamHeartbeatTimer=null;toast('Your team device session has expired. Rejoin to continue.');}
+ },30000);
  subscribeLive();return true;
 }
 function subscribeLive(){
