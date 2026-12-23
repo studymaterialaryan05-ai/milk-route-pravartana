@@ -276,7 +276,7 @@ function validateTeamRegistration(){
  if(!document.getElementById('teamName')?.value.trim()){toast('Enter your team name first.');return false}
  if(names.length<1){toast('Enter at least one teammate name.');return false}
  if(names.length>3){toast('A team can have a maximum of 3 members. Remove the extra name.');return false}
- if(names.some(n=>n.length<2||n.length>50||!/^[\\p{L}][\\p{L} .'-]*$/u.test(n))){toast('Use valid names with letters, spaces, apostrophes or hyphens.');return false}
+ if(names.some(n=>n.length<2||n.length>50||!/^[\p{L}\p{M}][\p{L}\p{M} .’'-]*$/u.test(n))){toast('Enter names using letters, spaces, apostrophes, hyphens or initials.');return false}
  const normal=names.map(n=>n.toLocaleLowerCase());
  if(new Set(normal).size!==normal.length){toast('The same teammate name cannot be entered twice.');return false}
  document.getElementById('members').value=names.join(', ');
