@@ -236,3 +236,14 @@
 .admin-disruption-actions button:disabled,.disruption-picker-label select:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:900px){.procurement-board,.route-plan-grid{grid-template-columns:1fr 1fr}.admin-disruption-console{grid-template-columns:1fr}}
 @media(max-width:620px){.procurement-board,.route-plan-grid,.exercise-brief-grid,.exercise-support-row,.quality-decisions,.channel-allocation-board{grid-template-columns:1fr}.plant-constraint-strip{grid-template-columns:1fr 1fr}.plant-constraint-strip>div:last-child{grid-column:1/-1}.production-board-head,.production-board-row{grid-template-columns:1fr 1fr}.production-board-head span:last-child,.production-board-row>strong{display:none}.admin-disruption-actions{align-items:flex-start;flex-direction:column}.quality-lot-head{align-items:flex-start;flex-direction:column}}
+
+
+/* Clear, accessible exit confirmation */
+.exit-confirm-overlay{position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(3,8,6,.78);backdrop-filter:blur(8px)}
+.exit-confirm-overlay.visible{display:flex}
+.exit-confirm-card{width:min(100%,470px);padding:30px;border:1px solid #52634d;border-radius:16px;background:linear-gradient(145deg,#17231b,#0d1511);box-shadow:0 24px 80px rgba(0,0,0,.5)}
+.exit-confirm-card h2{margin:12px 0 8px;font-size:clamp(25px,5vw,36px)}
+.exit-confirm-card p{color:var(--muted);font-size:13px;line-height:1.65;margin:0}
+.exit-confirm-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
+.exit-confirm-actions button{flex:1;min-width:155px}
+@media(max-width:480px){.exit-confirm-card{padding:22px}.exit-confirm-actions{flex-direction:column}.exit-confirm-actions button{width:100%}}
