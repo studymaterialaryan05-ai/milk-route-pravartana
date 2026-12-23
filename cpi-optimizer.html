@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MILK ROUTE | CPI Optimiser</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#071521;--panel:#102536;--line:#244255;--muted:#91a8b8;--text:#edf5f8;--blue:#69b9e8;--green:#7dd6b0;--amber:#f1c879}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#14364b 0,transparent 42%),var(--bg);color:var(--text);font-family:Inter,Arial,sans-serif}main{max-width:1120px;margin:auto;padding:34px 22px 70px}.top{display:flex;justify-content:space-between;gap:20px;align-items:center;margin-bottom:30px}.eyebrow,.kicker{font:11px 'DM Mono';letter-spacing:1.6px;color:var(--blue)}h1{font-size:clamp(30px,5vw,48px);margin:8px 0}p{color:var(--muted);line-height:1.6}.tag{border:1px solid var(--line);border-radius:99px;padding:9px 13px;color:var(--green);font:11px 'DM Mono'}section,.result{background:linear-gradient(145deg,#132b3c,#0c1e2b);border:1px solid var(--line);border-radius:17px;padding:22px;margin:18px 0}h2{font-size:18px;margin:4px 0 14px}.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.field label{display:block;font:10px 'DM Mono';color:var(--muted);margin-bottom:8px}.field select{width:100%;background:#081a27;color:var(--text);border:1px solid #35566a;border-radius:9px;padding:11px 8px;font:12px Inter}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}button,a.btn{border:0;border-radius:10px;padding:13px 18px;font-weight:800;letter-spacing:.4px;text-decoration:none;cursor:pointer}.primary{background:var(--blue);color:#061725}.ghost{background:#1a3548;color:var(--text);border:1px solid var(--line)}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.stat{background:#081a27;border:1px solid var(--line);border-radius:12px;padding:15px}.stat span{display:block;color:var(--muted);font:10px 'DM Mono';margin-bottom:8px}.stat b{font-size:27px}.split{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}.metric{display:flex;justify-content:space-between;border-bottom:1px solid #254052;padding:10px 0;font-size:13px}.metric span{color:var(--muted)}.stage{display:grid;grid-template-columns:110px 1fr auto;gap:12px;padding:13px 0;border-bottom:1px solid #254052;align-items:center}.stage:last-child{border:0}.stage strong{font:11px 'DM Mono';color:var(--blue)}.stage small{color:var(--muted)}.stage b{font:13px 'DM Mono'}.notice{font-size:12px;border-left:3px solid var(--amber);padding:10px 13px;background:#1b2a31;color:#c5d2d8;margin-top:16px}.hidden{display:none}@media(max-width:760px){.grid{grid-template-columns:1fr 1fr}.stats{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr}.stage{grid-template-columns:82px 1fr}.stage b{grid-column:2}.top{align-items:flex-start;flex-direction:column}}
+</style></head><body><main>
+<div class="top"><div><div class="eyebrow">PRAVARTANA · OPERATIONS CLUB</div><h1>Five-stage CPI optimiser</h1><p>Organiser-side scenario lab for the MILK ROUTE simulation. It models the full chain from procurement to retail fulfilment.</p></div><span class="tag">PLANNING MODE · NO LIVE WRITES</span></div>
+<section><div class="kicker">01 · SCENARIO BUILDER</div><h2>Choose disruptions to test</h2><p>Select at most one event per stage. Leave a stage at “No disruption” for the baseline run.</p>
+<div class="grid" id="events"></div><div class="actions"><button class="primary" id="run">RUN SCENARIO OPTIMISATION</button><button class="ghost" id="reset">RESET TO BASELINE</button></div>
+<div class="notice">This tool is separate from the live participant experience. It never writes to Supabase, changes team decisions, or reveals recommendations to participants. It uses the current app.js scoring equations and a defined set of feasible candidate plans. Re-run after any scoring-formula change.</div></section>
+<div id="output" class="hidden">
+<section class="result"><div class="kicker">02 · BEST CANDIDATE FOUND</div><div class="stats" id="stats"></div><div class="split"><div><h2>Operations metrics · 60%</h2><div id="ops"></div></div><div><h2>Strategy metrics · 40%</h2><div id="strategy"></div></div></div></section>
+<section><div class="kicker">03 · RECOMMENDED FIVE-STAGE PLAN</div><h2>Decision set and material flow</h2><div id="plan"></div></section>
+<section><div class="kicker">04 · SCENARIO NOTES</div><div id="notes"></div></section></div>
+<p style="font-size:11px">Model reference: MILK ROUTE <code>app.js</code>, calculateDecision() and calculateFinalPerformance(). Optimisation searches a curated, discrete candidate set, not every mathematically possible input combination.</p>
+</main>
+<script>
+const disruption={
+1:[['none','No disruption',{}],['fodder-shock','Fodder price shock',{cash:-6500,trust:-5,volume:-250}],['farmer-flush','Unexpected milk flush',{volume:900,service:-5,cold:-2,cash:-2400}],['private-buyer','Private buyer at gate',{trust:-12,volume:-500,quality:-2}],['payment-delay','Payment settlement delay',{cash:-4000,trust:-8,reliability:-3}]],
+2:[['none','No disruption',{}],['bmc-compressor','BMC compressor failure',{cold:-14,quality:-8,reliability:-8,cash:-6000}],['antibiotic-alert','Antibiotic residue alert',{quality:-12,service:-3,cash:-4500}],['water-contamination','Water quality complaint',{quality:-9,reliability:-5,cash:-3200}],['power-cut','Rural power cut',{cold:-10,service:-4,cash:-4200}]],
+3:[['none','No disruption',{}],['monsoon-closure','Monsoon road closure',{service:-12,cold:-5,reliability:-8,cash:-5000}],['tanker-breakdown','Tanker breakdown',{service:-9,cold:-5,reliability:-12,cash:-6500}],['diesel-shock','Diesel price spike',{cash:-8000,reliability:-2}],['border-queue','Receiving dock queue',{service:-8,cold:-4,reliability:-4,cash:-3000}]],
+4:[['none','No disruption',{}],['boiler-failure','Steam boiler failure',{yield:-10,reliability:-12,service:-6,cash:-8500}],['cip-overrun','CIP cycle overrun',{yield:-6,service:-5,reliability:-4,cash:-4000}],['packaging-shortage','Packaging shortage',{yield:-5,service:-8,cash:-5000}],['quality-hold','Raw milk quality hold',{quality:-7,yield:-6,service:-7}]],
+5:[['none','No disruption',{}],['festival-surge','Festival demand surge',{service:-9,waste:3,cash:-3000}],['retailer-return','Retailer return wave',{waste:8,quality:-4,cash:-5500}],['institutional-tender','Institutional bulk order',{service:4,cash:2500}],['cold-chain-breach','Distributor cold-chain breach',{cold:-10,quality:-8,waste:6,service:-5,cash:-4500}]]
+};
+const clamp=(x,a=0,b=100)=>Math.max(a,Math.min(b,x));
+const round=Math.round;
+function eventFor(n,id){return disruption[n].find(x=>x[0]===id)?.[2]||{}}
+function simulate(plan,events){
+ let cash=500000,trust=76,chain={milkVolume:6000,quality:92,cold:90,service:92,yield:96,reliability:91,waste:3,capitalFit:78,marketFit:76,riskFit:80,liquidShare:70,totalCollected:0,totalDelivered:0,totalRejected:0,totalSpoiled:0};
+ let log=[];
+ for(let n=1;n<=5;n++){
+  const e=eventFor(n,events[n-1]),input=Math.max(0,chain.milkVolume);let delivered=0,rejected=0,spoiled=0,profit=0;
+  chain.quality=clamp(chain.quality+(e.quality||0));chain.cold=clamp(chain.cold+(e.cold||0));chain.reliability=clamp(chain.reliability+(e.reliability||0));chain.waste=clamp(chain.waste+(e.waste||0),0,50);profit+=e.cash||0;
+  if(n===1){
+   const p=plan[0],vol=[p.b,p.c,p.r],rates=[p.br,p.cr,p.rr],req=vol.reduce((a,b)=>a+b,0),col=Math.min(req+(e.volume||0),p.cap),avg= req?vol.reduce((a,x,i)=>a+x*rates[i],0)/req:0,bshare=req?vol[0]/req:0,rshare=req?vol[2]/req:0;
+   trust=clamp(trust+(avg-34)*1.1+Math.min(8,p.support/5000)-Math.max(0,.12-rshare)*22);
+   chain.quality=clamp(chain.quality+(bshare-.35)*8+(p.support/60000)*3);
+   chain.service=clamp(chain.service+(col/Math.max(1,req)*100-90)*.12+(e.service||0));
+   chain.reliability=clamp(chain.reliability+(col>=req?3:-5));
+   chain.capitalFit=clamp(chain.capitalFit+8-Math.abs(avg-34)*1.6-p.support/12000-Math.max(0,req-p.cap)*.01);
+   chain.riskFit=clamp(chain.riskFit+4-Math.max(0,req-p.cap)*.012);
+   delivered=col;chain.totalCollected=col;rejected=Math.max(0,req+(e.volume||0)-col);
+   profit=round(delivered*(42-avg)-p.support*.45-6500+profit);
+  }
+  if(n===2){
+   const p=plan[1],lots=[{share:.4,risk:1,test:'routine'},{share:.35,risk:6.5,test:'acidity'},{share:.25,risk:16,test:'antibiotic'}];let accepted=0,spent=0,unsafe=0;
+   lots.forEach((l,i)=>{let cost=p.tests[i]==='routine'?700:p.tests[i]==='acidity'?1500:p.tests[i]==='antibiotic'?2200:p.tests[i]==='none'?0:1300;let funded=cost===0||p.budget>=spent+cost;if(funded)spent+=cost;let effective=funded&&(p.tests[i]===l.test||p.tests[i]==='routine'&&i===0);if(p.actions[i]==='release'){accepted+=round(input*l.share);if(l.risk>1&&!effective)unsafe+=l.risk}else rejected+=round(input*l.share)});
+   let tp=Math.max(0,p.temp-4);chain.quality=clamp(chain.quality+6-unsafe*.55-tp*2);chain.cold=clamp(chain.cold+8-tp*12);chain.reliability=clamp(chain.reliability+(spent>0?4:0)-unsafe*.25);chain.capitalFit=clamp(chain.capitalFit+5-spent/2500-tp*1.5);
+   spoiled=round(accepted*clamp(tp*.025+Math.max(0,85-chain.cold)*.0015,0,.18));delivered=Math.max(0,accepted-spoiled);
+   profit=round(delivered*2.7-spent-p.budget*.1-Math.max(0,4-p.temp)*350+profit);
+   chain.service=clamp(chain.service+(e.service||0));
+  }
+  if(n===3){
+   const p=plan[2],routes=[{k:'north',cap:2600,km:35,stops:3},{k:'river',cap:2200,km:48,stops:4},{k:'remote',cap:1800,km:68,stops:5}];let routed=0,late=0,on=0,cost=0,alloc=0;
+   routes.forEach((r,i)=>{let v=p.vol[i],veh=p.vehicle[i],cap=r.cap*(veh==='insulated'?1:veh==='contract'?.9:.58),load=Math.min(v,cap),over=Math.max(0,v-load),lh=Math.max(0,Number(p.departure[i].slice(0,2))-6),hl=veh==='cans'?.035:veh==='contract'?.018:.008,tl=clamp(lh*.018+Math.max(0,r.km-50)*.0008,0,.12),loss=round(load*(hl+tl));late+=loss;routed+=Math.max(0,load-loss);if(lh===0)on+=Math.max(0,load-loss);cost+=r.km*(veh==='contract'?105:veh==='cans'?65:82)+r.stops*260;rejected+=over;alloc+=v});
+   let un=Math.max(0,input-alloc);rejected+=un;spoiled=late;delivered=routed;
+   chain.service=clamp(chain.service+(routed/Math.max(1,input)*100-92)*.3+(e.service||0));chain.cold=clamp(chain.cold-late/Math.max(1,input)*100*.4);chain.reliability=clamp(chain.reliability+(on/Math.max(1,routed)*100-85)*.18);chain.capitalFit=clamp(chain.capitalFit+6-3*1.2-cost/1200);chain.riskFit=clamp(chain.riskFit+5-un/Math.max(1,input)*100*.22);
+   profit=round(delivered*1.75-cost-4200+profit);
+  }
+  if(n===4){
+   const p=plan[3],planned=p.mix.reduce((a,b)=>a+b,0),proc=Math.min(input,planned,6500),overflow=Math.max(0,planned-Math.min(input,6500)),ratio=planned?Math.min(1,proc/planned):0;
+   const yields=[.99,.975,.94],margins=[2.8,3.8,5.1];let output=0,contrib=0;p.mix.forEach((x,i)=>{let amount=x*ratio;output+=amount*yields[i];contrib+=amount*margins[i]});
+   const sp=Math.max(0,60-p.maintenance)*.00045+Math.max(0,60-p.cip)*.0006+Math.max(0,p.changes-3)*.012;
+   spoiled=round(proc-output+Math.min(input,overflow)*.025);delivered=Math.max(0,round(output*(1-sp)*clamp(100+(e.yield||0),70,110)/100));
+   chain.yield=clamp(proc?delivered/proc*100:0);chain.quality=clamp(chain.quality+(p.cip>=60?3:-7)+(p.maintenance>=45?2:-4));chain.reliability=clamp(chain.reliability+(p.maintenance-45)*.12+(p.cip-60)*.1-p.changes*1.5);
+   chain.marketFit=clamp(chain.marketFit+8-Math.abs(p.mix[2]/Math.max(1,planned)*100-15)*.22);chain.capitalFit=clamp(chain.capitalFit+6-Math.abs(planned-input)*.012-p.changes*1.2);chain.waste=clamp(chain.waste+(overflow/Math.max(1,input))*15+sp*100);
+   profit=round(contrib-p.maintenance*18-p.cip*14-p.changes*850-5000+profit);
+  }
+  if(n===5){
+   const p=plan[4],chs=[{d:2200,m:8.2},{d:1800,m:7.2},{d:1400,m:6.2},{d:900,m:7}],premium=p.premium,pf=clamp(1-Math.max(0,premium-3)*.018,.76,1.05);let allocated=0,fulfilled=0,rev=0,unsold=0,dem=0;
+   chs.forEach((c,i)=>{let d=c.d*pf,a=p.alloc[i],served=Math.min(a,d);allocated+=a;fulfilled+=served;unsold+=Math.max(0,a-d);dem+=d;rev+=served*(c.m+premium)});
+   rejected=Math.max(0,allocated-input);spoiled=round(unsold*(1-p.fefo/100*.75)+unsold*Math.max(0,p.buffer-10)*.006+fulfilled*Math.max(0,85-chain.cold)*.001);delivered=round(fulfilled);
+   chain.service=clamp(fulfilled/Math.max(1,dem)*100+(e.service||0));chain.cold=clamp(chain.cold+(p.cold-85)*.18);chain.waste=clamp(chain.waste+(unsold/Math.max(1,input))*100*.7+(100-p.fefo)*.025+Math.max(0,p.buffer-10)*.2,0,50);
+   chain.marketFit=clamp(chain.marketFit+10-Math.abs(allocated-input)*.009-Math.abs(premium-3)*1.5);chain.riskFit=clamp(chain.riskFit+(p.fefo-80)*.08+(p.cold-80)*.08-Math.max(0,p.buffer-15)*.3);
+   chain.totalDelivered=delivered;profit=round(rev-spoiled*3-p.cold*48-p.buffer*180-7000+profit);
+  }
+  if(n!==4&&e.yield)chain.yield=clamp(chain.yield+e.yield);
+  chain.totalRejected=(n===1?rejected:(chain.totalRejected||0)+rejected);chain.totalSpoiled=(chain.totalSpoiled||0)+spoiled;cash=Math.max(0,cash+profit);chain.milkVolume=delivered;
+  log.push({stage:n,available:round(input),delivered:round(delivered),rejected:round(rejected),spoiled:round(spoiled),profit,disruption:e});
+ }
+ const ops=[['Milk quality & acceptance',clamp(round(chain.quality)),12],['Cold-chain integrity',clamp(round(chain.cold)),12],['On-time service',clamp(round(chain.service)),12],['Processing yield & waste',clamp(round(chain.yield*.7+(100-chain.waste)*.3)),12],['Asset and network reliability',clamp(round(chain.reliability)),12]];
+ const fin=clamp(round(70+(cash-500000)/25000)),str=[['Producer and channel value',clamp(round(trust)),10],['Unit economics',fin,10],['Capacity and capital alignment',clamp(round(chain.capitalFit)),8],['Market and product fit',clamp(round(chain.marketFit)),7],['Risk and resilience',clamp(round(chain.riskFit*.65+chain.reliability*.2+chain.cold*.15)),5]];
+ let op=Math.round(ops.reduce((a,m)=>a+m[1]*m[2],0)/60),st=Math.round(str.reduce((a,m)=>a+m[1]*m[2],0)/40);
+ return{cpi:round(op*.6+st*.4),op,st,cash,trust,chain,ops,str,log,plan};
+}
+function makePlan(v){
+ const milk=v.milk;
+ const stage1={b:2800,c:2800,r:1000,br:34,cr:34,rr:34,support:20000,cap:7000};
+ const stage2={tests:['routine','acidity','antibiotic'],actions:['release','release','release'],budget:4400,temp:4};
+ const stage3={vol:[2600,Math.min(2200,Math.max(0,milk-2600)),Math.min(1800,Math.max(0,milk-4800))],vehicle:['insulated','insulated','insulated'],departure:['06:00','06:00','06:00']};
+ const routed=stage3.vol.reduce((a,b)=>a+b,0);
+ const stage4={mix:[routed*.6166667,routed*.2333333,routed*.15],maintenance:60,cip:60,changes:0};
+ const output=stage4.mix[0]*.99+stage4.mix[1]*.975+stage4.mix[2]*.94;
+ const demand=[2200,1800,1400,900],sum=demand.reduce((a,b)=>a+b,0);
+ const alloc=demand.map(x=>Math.min(x,output*x/sum));
+ const stage5={alloc,premium:3,fefo:100,cold:100,buffer:0};
+ return [stage1,stage2,stage3,stage4,stage5];
+}
+function evaluate(events){
+ // Compare a small, explicit portfolio of feasible policies. Each candidate is run through all five connected stages.
+ const candidates=[];
+ const base=makePlan(6000);candidates.push(base);
+ for(const support of [10000,20000,30000])for(const remote of [900,1200]){let p=structuredClone(base);p[0].support=support;p[0].r=remote;p[0].b=2800;p[0].c=2800;candidates.push(p)}
+ for(const mix of [.55,.6166667,.68])for(const paneer of [.12,.15,.18]){let p=structuredClone(base);p[3].mix=[6000*(1-mix),6000*(mix-paneer),6000*paneer];candidates.push(p)}
+ for(const premium of [2,3,4]){let p=structuredClone(base);p[4].premium=premium;candidates.push(p)}
+ let best=null;for(const p of candidates){const result=simulate(p,events);if(!best||result.cpi>best.cpi)best=result}
+ return best;
+}
+const host=document.getElementById('events');
+host.innerHTML=disruption.map((list,i)=>'<div class="field"><label>STAGE 0'+(i+1)+'</label><select id="event'+i+'">'+list.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join('')+'</select></div>').join('');
+function show(){
+ const events=[0,1,2,3,4].map(i=>document.getElementById('event'+i).value);
+ const r=evaluate(events);document.getElementById('output').classList.remove('hidden');
+ document.getElementById('stats').innerHTML=[['FINAL CPI',r.cpi+'/100'],['OPERATIONS',r.op+'/100'],['STRATEGY',r.st+'/100'],['PROJECTED CASH','₹'+Math.round(r.cash).toLocaleString('en-IN')]].map(x=>'<div class="stat"><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join('');
+ const rows=a=>a.map(m=>'<div class="metric"><span>'+m[0]+'</span><b>'+m[1]+'/100</b></div>').join('');
+ document.getElementById('ops').innerHTML=rows(r.ops);document.getElementById('strategy').innerHTML=rows(r.str);
+ document.getElementById('plan').innerHTML=r.log.map(x=>'<div class="stage"><strong>STAGE 0'+x.stage+'</strong><div><b>'+x.delivered.toLocaleString('en-IN')+' L delivered</b><br><small>'+x.available.toLocaleString('en-IN')+' L available · '+x.rejected.toLocaleString('en-IN')+' L rejected · '+x.spoiled.toLocaleString('en-IN')+' L spoiled</small></div><b>'+(x.profit<0?'-':'')+'₹'+Math.abs(x.profit).toLocaleString('en-IN')+'</b></div>').join('');
+ const p=r.plan;const names=['Buffalo / small cow / remote procurement','Lot testing and release','North / river / remote routes','Liquid milk / dahi / paneer production','Kirana / modern trade / institutions / rural retail'];
+ const desc=[p[0].b+' / '+p[0].c+' / '+p[0].r+' L at ₹34/L, support ₹'+p[0].support.toLocaleString('en-IN'), 'Routine / acidity / antibiotic tests, release only after funded test, BMC '+p[1].temp+'°C, test budget ₹'+p[1].budget.toLocaleString('en-IN'),p[2].vol.map(x=>Math.round(x).toLocaleString('en-IN')).join(' / ')+' L, insulated vehicles, 06:00 departure',p[3].mix.map(x=>Math.round(x).toLocaleString('en-IN')).join(' / ')+' L, 60 min maintenance, 60 min CIP, zero changeovers',p[4].alloc.map(x=>Math.round(x).toLocaleString('en-IN')).join(' / ')+' L, ₹3 premium, FEFO 100%, cold coverage 100%, buffer 0%'];
+ document.getElementById('notes').innerHTML=names.map((n,i)=>'<div class="metric"><span>'+n+'</span><b style="text-align:right;max-width:62%">'+desc[i]+'</b></div>').join('')+'<p>Selected scenario: '+events.map((id,i)=>'S'+(i+1)+' '+(disruption[i].find(x=>x[0]===id)?.[1]||id)).join(' · ')+'. Candidate search compared '+(3+3*2*2+3*3+3)+' feasible policy variants. The top CPI candidate is shown above.</p>';
+}
+document.getElementById('run').addEventListener('click',show);
+document.getElementById('reset').addEventListener('click',()=>{[0,1,2,3,4].forEach(i=>document.getElementById('event'+i).value='none');show()});
+show();
+</script></body></html>
