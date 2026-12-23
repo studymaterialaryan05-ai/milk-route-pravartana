@@ -59,3 +59,25 @@ This is suitable for a controlled classroom competition, not a high-stakes publi
 ## Fallback
 
 If Supabase is not configured, the game automatically falls back to the original single-browser demo mode.
+
+## Everest-inspired interface and secure scoring
+
+The `everest-ui-secure-scoring` branch introduces a lighter, responsive operations control-room interface inspired by the information hierarchy and stage-based workflow of Everest V3. The existing five-stage dairy supply-chain model and 3D milk journey are retained.
+
+### Server-side scoring
+
+Live participant decisions are submitted to the Supabase Edge Function `submit-milk-route-decision`. The function:
+- validates the participant's Supabase Auth session and team ownership;
+- checks the room is live and the submitted stage matches the room's current stage;
+- rejects duplicate stage submissions;
+- evaluates the submitted choices and forecasts using the scoring model on the server;
+- stores the decision ledger, cash, trust, chain state and performance result.
+
+The participant frontend no longer contains the decision-evaluation or final CPI calculation functions. Authenticated participants have SELECT and INSERT access to their own team records, but UPDATE permission on `public.teams` is revoked. The Edge Function uses the Supabase service role internally for trusted score updates. Never expose the service-role key in frontend configuration.
+
+### Deployment notes
+- The Edge Function is deployed to the connected Supabase project with JWT verification enabled.
+- Apply the `lock_team_scores_to_server_side_scoring` migration before using the new frontend.
+- The live game requires Supabase Edge Functions to be reachable from the configured project.
+- Local/demo mode does not submit scored decisions in this secure-scoring build. Use an organiser-created live room for scored gameplay.
+- This is a development branch. Review and test it before merging or promoting it to production.
