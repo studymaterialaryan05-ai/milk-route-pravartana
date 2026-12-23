@@ -378,21 +378,16 @@ async function submitDecision(){
  const forecastCash=document.getElementById('predictedCash')?.value??'';
  if(rationale.length<25){toast('Add a short team rationale of at least 25 characters before committing.');return}
  if(forecastVolume===''||forecastCash===''){toast('Enter your predicted output and cash impact before committing.');return}
+ if(!liveReady()||!state.teamId){toast('Secure scoring is available in an organiser-created live room. Join a live room to submit a scored decision.');return}
  state.rationale=rationale;state.prediction={volume:forecastVolume,cash:forecastCash};
- const rollback={cash:state.cash,trust:state.trust,chain:JSON.parse(JSON.stringify(state.chain)),ledger:state.ledger.slice()};
- const row=calculateDecision();state.ledger.push(row);state.submitted=true;state.lastRoundRecord=row;
- const score=calculateFinalPerformance().cpi;
- render();renderRoundDebrief(row);clearInterval(window.tick);
- if(liveReady()&&state.teamId){
-  const saved=await getTeamDecisions();
-  const decisions={...saved,[String(state.round)]:{...row,submitted:true,inputs:{...state.choices},choices:{...state.choices},rationale:state.rationale,prediction:state.prediction},ledger:state.ledger,chain:state.chain};
-  const {error}=await db.from('teams').update({cash:state.cash,trust:state.trust,score,decisions}).eq('id',state.teamId);
-  if(error){state.cash=rollback.cash;state.trust=rollback.trust;state.chain=rollback.chain;state.ledger=rollback.ledger;state.submitted=false;state.lastRoundRecord=null;render();renderRoundControls();toast('Could not save operating plan: '+error.message);return}
-  showLiveWaiting();await refreshLeaderboard();
- }else{
-  const lock=document.getElementById('lockBtn'),next=document.getElementById('nextRoundBtn');if(lock)lock.style.display='none';if(next)next.style.display='block';
-  toast('Stage '+state.round+' complete. Review your forecast accuracy and learning debrief.');
- }
+ const button=document.getElementById('lockBtn');if(button){button.disabled=true;button.textContent='SUBMITTING SECURE DECISION…'}
+ try{
+  const {data,error}=await db.functions.invoke('submit-milk-route-decision',{body:{teamId:state.teamId,choices:state.choices,rationale,prediction:{volume:forecastVolume,cash:forecastCash}}});
+  if(error||!data?.ok)throw new Error(data?.error||error?.message||'The scoring service did not accept the decision.');
+  state.cash=Number(data.cash);state.trust=Number(data.trust);state.chain=data.chain;state.ledger=data.ledger||[];state.lastRoundRecord=data.record;state.finalPerformance=data.performance;state.submitted=true;
+  render();renderRoundDebrief(data.record);clearInterval(window.tick);showLiveWaiting();await refreshLeaderboard();
+ }catch(error){toast('Decision not committed: '+(error?.message||'Scoring service unavailable.'))}
+ finally{if(button){button.disabled=false;button.textContent='COMMIT OPERATING PLAN'}}
 }
 async function getTeamDecisions(){if(!liveReady()||!state.teamId)return{};const {data}=await db.from('teams').select('decisions').eq('id',state.teamId).single();return data?.decisions||{}}
 async function nextRound(){
