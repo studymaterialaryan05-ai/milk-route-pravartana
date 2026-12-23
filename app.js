@@ -147,10 +147,18 @@ const disruptionBank={
 
 function liveReady(){return isLive()&&db}
 function liveReady(){return isLive()&&db}
-function go(id){document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));const target=document.getElementById(id);if(target)target.classList.add('active');window.scrollTo(0,0)}
-function showJoin(){go('join')}
+const portalMode=new URLSearchParams(location.search).get('portal')||'home';
+function go(id){
+ if(portalMode==='participant'&&id==='admin'){toast('Organiser controls are available only in the organiser portal.');return}
+ if(portalMode==='organiser'&&['join','game','results','rules'].includes(id)){toast('Participant activities are available in the participant portal.');return}
+ document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));
+ const target=document.getElementById(id);if(target)target.classList.add('active');window.scrollTo(0,0)
+}
+function showJoin(){if(portalMode==='organiser'){toast('Open the participant portal to join a team.');return}go('join')}
 function showRules(){go('rules')}
-function showAdmin(){go('admin')}
+function showAdmin(){if(portalMode==='participant'){toast('Open the organiser portal for game controls.');return}go('admin')}
+if(portalMode==='participant')setTimeout(()=>go('join'),0);
+if(portalMode==='organiser')setTimeout(()=>go('admin'),0);
 function setLiveStatus(){const label=document.getElementById('modeLabel');if(label)label.textContent=liveReady()?'LIVE MULTIPLAYER':'DEMO MODE'}
 async function initLive(){
  if(!isLive()){setLiveStatus();return}
