@@ -467,7 +467,7 @@ async function renderOrganiserPerformanceDashboard(){
 function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
 async function showFinalResults(){
- const result=calculateFinalPerformance();state.finalCpi=result.cpi;
+ const result=state.finalPerformance;if(!result){toast('Final server-scored results are not available yet. Complete all five live stages first.');return}state.finalCpi=result.cpi;
  const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
  set('finalCpi',result.cpi);set('finalCash','₹'+Math.round(state.cash).toLocaleString('en-IN'));set('finalDelivered',result.totalDelivered.toLocaleString('en-IN')+' L');set('finalTrust',result.farmer);
  set('resultsTitle',result.cpi>=85?'A resilient cooperative, end to end.':result.cpi>=70?'A workable chain with improvement opportunities.':'The chain exposed important operating gaps.');
