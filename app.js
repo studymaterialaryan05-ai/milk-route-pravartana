@@ -3,7 +3,7 @@ const CONFIG={SUPABASE_URL:'https://orhcsrynrzorrnlupbih.supabase.co',SUPABASE_K
 const isLive=()=>CONFIG.SUPABASE_URL.startsWith('https://')&&!CONFIG.SUPABASE_URL.includes('YOUR_')&&CONFIG.SUPABASE_KEY&&!CONFIG.SUPABASE_KEY.includes('YOUR_')&&window.supabase;
 const INITIAL_CASH=500000;
 const state={round:1,team:'DAIRY TITANS',members:'4 operators',cash:INITIAL_CASH,trust:76,rank:'—',submitted:false,event:null,ledger:[],choices:{},rationale:'',prediction:{volume:'',cash:''},chain:null,lastRoundRecord:null,sessionId:null,teamId:null,sessionCode:'',role:'player',finalCpi:0};
-let db=null,sessionChannel=null,teamsChannel=null,leaderboardRefreshTimer=null;
+let db=null,sessionChannel=null,teamsChannel=null,leaderboardRefreshTimer=null,liveAuthReady=false,liveAuthPromise=null;
 function initialChain(){return{milkVolume:6000,quality:92,cold:90,service:92,yield:96,reliability:91,waste:3,capitalFit:78,marketFit:76,riskFit:80,liquidShare:70,totalCollected:0,totalDelivered:0,totalRejected:0,totalSpoiled:0}}
 const rounds=[
 {eyebrow:'STAGE 01 · FARM GATE & COOPERATIVE',title:'Build the milk pool.',brief:'It is 5:00 AM in a Gujarat dairy village. Small and marginal producers bring cow and buffalo milk to the village dairy cooperative society. You must aggregate a dependable milk pool without weakening producer trust or the economics of procurement.',concept:'COOPERATIVE PROCUREMENT & PRODUCER INCENTIVES',learningTitle:'The supply chain begins with the farmer.',learning:'A dairy cooperative is not simply a collection counter. It links dispersed producers to an organised market. Transparent measurement, component-based pricing, reliable collection windows and producer services influence both milk availability and long-term member participation.',tags:['Village Dairy Cooperative Society','Fat and SNF based payment','Morning and evening collection','Producer trust'],lesson:'Procurement is a relationship and a capacity-planning problem. A higher procurement price may attract litres today, but transparent testing, dependable payment and animal-health support can sustain supply and quality over time.',reflection:'Would a price premium remain sustainable if productivity and milk quality did not improve?',decisions:[
@@ -152,14 +152,31 @@ function showJoin(){go('join')}
 function showRules(){go('rules')}
 function showAdmin(){go('admin')}
 function setLiveStatus(){const label=document.getElementById('modeLabel');if(label)label.textContent=liveReady()?'LIVE MULTIPLAYER':'DEMO MODE'}
+async function ensureLiveAuth(){
+ if(!isLive())return false;
+ if(!db)db=window.supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY);
+ if(liveAuthReady)return true;
+ if(liveAuthPromise)return liveAuthPromise;
+ liveAuthPromise=(async()=>{
+  const {data,error}=await db.auth.getSession();
+  if(error)throw error;
+  if(!data.session){
+   const signed=await db.auth.signInAnonymously();
+   if(signed.error)throw signed.error;
+  }
+  const user=await db.auth.getUser();
+  if(user.error||!user.data.user)throw(user.error||new Error('No authenticated user'));
+  liveAuthReady=true;setLiveStatus();return true;
+ })().catch(error=>{console.error('Live anonymous sign-in failed:',error);toast('Live sign-in unavailable. Enable Anonymous Sign-Ins in Supabase Auth, then refresh.');liveAuthReady=false;return false}).finally(()=>{liveAuthPromise=null});
+ return liveAuthPromise;
+}
 async function initLive(){
  if(!isLive()){setLiveStatus();return}
- db=window.supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY);
- setLiveStatus();
+ await ensureLiveAuth();
 }
 
 async function joinLiveRoom(){
- if(!liveReady())return false;
+ if(!liveReady()||!(await ensureLiveAuth()))return false;
  const code=(document.getElementById('gameCode').value||'').trim().toUpperCase();
  const {data,error}=await db.from('game_sessions').select('*').eq('code',code).maybeSingle();
  if(error||!data){toast('Live room not found. Ask the organiser for the active game code.');return false}
@@ -169,12 +186,14 @@ async function joinLiveRoom(){
  state.team=(document.getElementById('teamName').value||'DAIRY TITANS').toUpperCase();state.members=document.getElementById('members').value||'4 operators';
  const existing=await db.from('teams').select('*').eq('session_id',data.id).eq('name',state.team).maybeSingle();
  if(existing.data){
+  if(existing.data.user_id!== (await db.auth.getUser()).data.user?.id){toast('That team name is already registered by another device. Choose a unique team name.');return false}
   state.teamId=existing.data.id;state.cash=Number(existing.data.cash);state.trust=Number(existing.data.trust);
   const saved=existing.data.decisions||{};state.submitted=Boolean(saved[String(state.round)]?.submitted);
   state.ledger=Array.isArray(saved.ledger)?saved.ledger:[];state.chain=saved.chain||initialChain();state.choices=saved[String(state.round)]?.inputs||{};state.rationale=saved[String(state.round)]?.rationale||'';state.prediction=saved[String(state.round)]?.prediction||{volume:'',cash:''};state.lastRoundRecord=saved[String(state.round)]||null;
  }else{
   state.cash=INITIAL_CASH;state.trust=76;state.ledger=[];state.chain=initialChain();state.submitted=false;state.lastRoundRecord=null;state.rationale='';state.prediction={volume:'',cash:''};
-  const ins=await db.from('teams').insert({session_id:data.id,name:state.team,members:state.members,cash:INITIAL_CASH,trust:76,decisions:{ledger:[],chain:state.chain}}).select().single();
+  const userResult=await db.auth.getUser();if(userResult.error||!userResult.data.user){toast('Your live sign-in has expired. Refresh the page and try again.');return false}
+  const ins=await db.from('teams').insert({session_id:data.id,user_id:userResult.data.user.id,name:state.team,members:state.members,cash:INITIAL_CASH,trust:76,decisions:{ledger:[],chain:state.chain}}).select().single();
   if(ins.error){toast('Could not register team: '+ins.error.message);return false}state.teamId=ins.data.id;
  }
  subscribeLive();return true;
@@ -256,7 +275,7 @@ async function triggerEvent(){
  if((teams||[]).length>0&&committed===(teams||[]).length){toast('All teams have already committed this stage. Issue the next disruption before teams lock their decisions.');return}
  const picked={...pickedBase,round:state.round,issuedAt:new Date().toISOString(),eventType:'organiser-disruption'};
  if(committed>0)picked.description+=' Teams that have already committed this stage will not be recalculated. The disruption applies to teams yet to submit.';
- const {error}=await db.from('game_sessions').update({event:picked}).eq('id',state.sessionId);
+ const {error}=await db.from('game_sessions').update({event:picked}).eq('id',state.sessionId).eq('organiser_id',(await db.auth.getUser()).data.user.id);
  if(error){toast('Could not issue disruption: '+error.message);return}
  state.event=picked;renderEvent();refreshDisruptionPicker();
  toast('SURPRISE DISRUPTION ISSUED: '+picked.title);
@@ -533,9 +552,24 @@ async function nextRound(){
 }
 async function advanceLiveRound(){
  if(!liveReady()||!state.sessionId)return;
- if(state.round>=5){const {error}=await db.from('game_sessions').update({status:'finished'}).eq('id',state.sessionId);if(error){toast('Could not close the room: '+error.message);return}clearInterval(window.tick);go('admin');await renderOrganiserPerformanceDashboard();toast('Simulation complete. Team performance dashboard is ready.');return}
+ // Do not let the organiser accidentally skip teams that have not submitted this stage.
+ const {data:teams,error:teamsError}=await db.from('teams').select('id,decisions').eq('session_id',state.sessionId);
+ if(teamsError){toast('Could not verify team submissions: '+teamsError.message);return}
+ if(!teams?.length){toast('At least one team must join before the room can advance.');return}
+ const pending=teams.filter(team=>!team.decisions?.[String(state.round)]?.submitted);
+ if(pending.length){
+  toast(pending.length+' team'+(pending.length===1?' is':'s are')+' still working. Wait for every team to submit this stage.');
+  return;
+ }
+ const identity=await db.auth.getUser();
+ if(identity.error||!identity.data.user){toast('Organiser sign-in expired. Refresh and reconnect.');return}
+ if(state.round>=5){
+  const {error}=await db.from('game_sessions').update({status:'finished'}).eq('id',state.sessionId).eq('organiser_id',identity.data.user.id);
+  if(error){toast('Could not close the room: '+error.message);return}
+  clearInterval(window.tick);go('admin');await renderOrganiserPerformanceDashboard();toast('Simulation complete. Team performance dashboard is ready.');return;
+ }
  const next=state.round+1;
- const {error}=await db.from('game_sessions').update({round:next,event:null,status:'live'}).eq('id',state.sessionId);
+ const {error}=await db.from('game_sessions').update({round:next,event:null,status:'live'}).eq('id',state.sessionId).eq('organiser_id',identity.data.user.id);
  if(error)toast('Could not advance: '+error.message);else toast('Room advanced to stage '+String(next).padStart(2,'0'));
 }
 function render(){
@@ -625,14 +659,18 @@ async function showFinalResults(){
 }
 async function createLiveRoom(){
  if(!liveReady()){toast('Configure Supabase URL and publishable key in app.js first.');return}
+ if(!(await ensureLiveAuth()))return;
  const code=(document.getElementById('adminCode').value||'IRMA-RM-01').trim().toUpperCase();
- const {data,error}=await db.from('game_sessions').insert({code,round:1,status:'live',event:null,settings:{competition:'Milk Route',version:'6.0',model:'Indian dairy operations 60 strategy 40 simulation',startingMilkLitres:6000,startingCapital:INITIAL_CASH}}).select().single();
+ const userResult=await db.auth.getUser();if(userResult.error||!userResult.data.user){toast('Organiser sign-in is not ready. Refresh and try again.');return}
+ const {data,error}=await db.from('game_sessions').insert({code,organiser_id:userResult.data.user.id,round:1,status:'live',event:null,settings:{competition:'Milk Route',version:'6.0',model:'Indian dairy operations 60 strategy 40 simulation',startingMilkLitres:6000,startingCapital:INITIAL_CASH}}).select().single();
  if(error){toast('Could not create room: '+error.message);return}
  state.sessionId=data.id;state.sessionCode=code;state.round=1;state.event=data.event;state.role='admin';subscribeLive();renderEvent();refreshDisruptionPicker();render();toast('LIVE ROOM '+code+' CREATED');document.getElementById('adminRoomCode').textContent=code;go('admin')
 }
 async function connectAdmin(){
  if(!liveReady()){toast('Configure Supabase first.');return}
+ if(!(await ensureLiveAuth()))return
  const code=(document.getElementById('adminCode').value||'IRMA-RM-01').trim().toUpperCase();const {data,error}=await db.from('game_sessions').select('*').eq('code',code).maybeSingle();if(error||!data){toast('Room not found. Create it first.');return}
+ const identity=await db.auth.getUser();if(!identity.data.user||data.organiser_id!==identity.data.user.id){toast('This room belongs to a different organiser account or was created before ownership protection.');return}
  state.sessionId=data.id;state.sessionCode=code;state.round=data.round;state.event=data.event;state.role='admin';subscribeLive();renderEvent();refreshDisruptionPicker();render();document.getElementById('adminRoomCode').textContent=code;await refreshLeaderboard();toast('Connected to live room '+code);go('admin')
 }
 function endGame(){clearInterval(window.tick);if(state.round>=5&&state.submitted)showFinalResults();else{go('landing');toast('Simulation exited.')}}
@@ -831,3 +869,8 @@ function initSupplyChain3D(){
 }
 
 initLive();render();renderRoundControls();initSupplyChain3D();
+// Dedicated organiser entry: keep the participant experience separate while reusing the shared game engine.
+if(new URLSearchParams(window.location.search).get('portal')==='organiser'){
+  state.role='admin';
+  go('admin');
+}
