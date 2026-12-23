@@ -171,7 +171,7 @@ async function joinLiveRoom(){
  if(existing.data){
   state.teamId=existing.data.id;state.cash=Number(existing.data.cash);state.trust=Number(existing.data.trust);
   const saved=existing.data.decisions||{};state.submitted=Boolean(saved[String(state.round)]?.submitted);
-  state.ledger=Array.isArray(saved.ledger)?saved.ledger:[];state.chain=saved.chain||initialChain();state.choices=saved[String(state.round)]?.inputs||{};state.rationale=saved[String(state.round)]?.rationale||'';state.prediction=saved[String(state.round)]?.prediction||{volume:'',cash:''};state.lastRoundRecord=saved[String(state.round)]||null;
+  state.ledger=Array.isArray(saved.ledger)?saved.ledger:[];state.chain=saved.chain||initialChain();state.choices=saved[String(state.round)]?.inputs||{};state.rationale=saved[String(state.round)]?.rationale||'';state.prediction=saved[String(state.round)]?.prediction||{volume:'',cash:''};state.lastRoundRecord=saved[String(state.round)]||null;state.performance=saved.finalPerformance||null;
  }else{
   state.cash=INITIAL_CASH;state.trust=76;state.ledger=[];state.chain=initialChain();state.submitted=false;state.lastRoundRecord=null;state.rationale='';state.prediction={volume:'',cash:''};
   const ins=await db.from('teams').insert({session_id:data.id,name:state.team,members:state.members,cash:INITIAL_CASH,trust:76,decisions:{ledger:[],chain:state.chain}}).select().single();
@@ -352,153 +352,6 @@ function renderRoundDebrief(row){
  host.style.display='block';
  host.innerHTML='<div class="debrief-heading"><span>STAGE '+String(row.round).padStart(2,'0')+' · LEARNING DEBRIEF</span><h3>What happened to your milk?</h3></div><div class="debrief-stats"><div><small>INPUT VOLUME</small><b>'+Number(row.collected).toLocaleString('en-IN')+' L</b></div><div><small>DELIVERED</small><b>'+Number(row.delivered).toLocaleString('en-IN')+' L</b></div><div><small>REJECTED</small><b>'+Number(row.rejected||0).toLocaleString('en-IN')+' L</b></div><div><small>HELD / SPOILED</small><b>'+Number((row.held||0)+(row.spoiled||0)).toLocaleString('en-IN')+' L</b></div><div><small>OPERATING RESULT</small><b>₹'+Math.round(row.profit).toLocaleString('en-IN')+'</b></div></div><div class="debrief-lesson"><b>YOUR FORECAST VS OUTCOME</b><p>Predicted output: '+predictedVolume+' · Actual output: '+Number(row.delivered).toLocaleString('en-IN')+' L. Predicted cash impact: '+predictedCash+' · Actual: ₹'+Math.round(row.profit).toLocaleString('en-IN')+'.</p></div><div class="debrief-lesson"><b>YOUR OPERATING PLAN</b><p>'+escapeHtml((row.selectedInputs||[]).join(' · '))+'</p></div><div class="debrief-lesson"><b>YOUR OPERATING LOGIC</b><p>'+escapeHtml(row.rationale||'No rationale recorded.')+'</p></div><div class="debrief-lesson"><b>OPERATIONS LESSON</b><p>'+r.lesson+'</p></div><div class="debrief-lesson"><b>DISCUSSION QUESTION</b><p>'+r.reflection+'</p></div>';
 }
-function calculateDecision(){
- const round=rounds[state.round-1],v=state.choices,chain=state.chain||initialChain();
- const effects=state.event&&Number(state.event.round)===Number(state.round)?(state.event.effects||{}):{};
- const inputMilk=Math.max(0,Number(chain.milkVolume)||0);
- let collected=inputMilk,rejected=0,held=0,spoiled=0,delivered=0,onTime=0,profit=0;
- const selectedInputs=[];
- const addEffects=()=>{chain.quality=clamp(chain.quality+Number(effects.quality||0));chain.cold=clamp(chain.cold+Number(effects.cold||0));chain.reliability=clamp(chain.reliability+Number(effects.reliability||0));chain.waste=clamp(chain.waste+Number(effects.waste||0),0,50);profit+=Number(effects.cash||0)};
- addEffects();
- if(state.round===1){
-  const groups=['buffalo','smallCow','remote'];
-  const litres=groups.map(k=>Math.max(0,Number(v[k+'Litres']??0)));
-  const rates=groups.map(k=>Math.max(0,Number(v[k+'Rate']??0)));
-  const requested=litres.reduce((a,b)=>a+b,0),capacity=Math.max(1,Number(v.societyCapacity??7000));
-  collected=Math.min(requested+Number(effects.volume||0),capacity);
-  rejected=Math.max(0,requested+Number(effects.volume||0)-collected);
-  const weightedBill=groups.reduce((sum,k,i)=>sum+litres[i]*rates[i],0);
-  const avgRate=requested?weightedBill/requested:0;
-  const buffaloShare=requested?litres[0]/requested:0;
-  const remoteShare=requested?litres[2]/requested:0;
-  const support=Math.max(0,Number(v.supportInvestment||0));
-  state.trust=clamp(state.trust+(avgRate-34)*1.1+Math.min(8,support/5000)-Math.max(0,0.12-remoteShare)*22);
-  chain.quality=clamp(chain.quality+(buffaloShare-.35)*8+(support/60000)*3);
-  chain.service=clamp(chain.service+(collected/Math.max(1,requested)*100-90)*.12);
-  chain.reliability=clamp(chain.reliability+(collected>=requested?3:-5));
-  chain.capitalFit=clamp(chain.capitalFit+8-Math.abs(avgRate-34)*1.6-support/12000-Math.max(0,requested-capacity)*.01);
-  chain.riskFit=clamp(chain.riskFit+4-Math.max(0,requested-capacity)*.012);
-  delivered=collected;
-  chain.milkVolume=delivered;
-  const acceptedBill=groups.reduce((sum,k,i)=>sum+Math.min(litres[i],requested?collected*litres[i]/requested:0)*rates[i],0);
-  profit=Math.round(delivered*(42-avgRate)-support*.45-6500+profit);
-  selectedInputs.push('Buffalo offer '+litres[0].toLocaleString('en-IN')+' L at ₹'+rates[0]+'/L','Small cow offer '+litres[1].toLocaleString('en-IN')+' L at ₹'+rates[1]+'/L','Remote offer '+litres[2].toLocaleString('en-IN')+' L at ₹'+rates[2]+'/L','Producer service budget ₹'+support.toLocaleString('en-IN'),'Estimated procurement bill ₹'+Math.round(acceptedBill).toLocaleString('en-IN'));
-  chain.totalCollected=collected;
- }
- if(state.round===2){
-  const lotInfo=[{id:'A',share:.40,risk:1.0,test:'routine'},{id:'B',share:.35,risk:6.5,test:'acidity'},{id:'C',share:.25,risk:16,test:'antibiotic'}];
-  let accepted=0,testingCost=0,unsafeRelease=0;
-  for(const lot of lotInfo){
-   const volume=Math.round(inputMilk*lot.share),action=v['lot'+lot.id+'Action']||'hold',test=v['lot'+lot.id+'Test']||'none';
-   const cost=test==='none'?0:test==='routine'?700:test==='acidity'?1500:test==='antibiotic'?2200:1300;
-   const funded=cost===0||Number(v.qualityTestingBudget||0)>=testingCost+cost;
-   if(funded)testingCost+=cost;
-   const testEffective=funded&&(test===lot.test||test==='routine'&&lot.id==='A');
-   if(action==='reject'){rejected+=volume;selectedInputs.push('Lot '+lot.id+': rejected');}
-   else if(action==='hold'){held+=volume;selectedInputs.push('Lot '+lot.id+': held for confirmation');}
-   else{
-    accepted+=volume;selectedInputs.push('Lot '+lot.id+': released after '+(testEffective?test:'no effective confirmatory test'));
-    if(lot.risk>1&&!testEffective)unsafeRelease+=lot.risk;
-   }
-  }
-  const temp=Number(v.coolingTarget??4),tempPenalty=Math.max(0,temp-4);
-  const qualityPenalty=unsafeRelease*0.45+tempPenalty*2;
-  chain.quality=clamp(chain.quality+6-(unsafeRelease*.55)-tempPenalty*2);
-  chain.cold=clamp(chain.cold+8-tempPenalty*12);
-  chain.reliability=clamp(chain.reliability+(testingCost>0?4:0)-unsafeRelease*.25);
-  chain.capitalFit=clamp(chain.capitalFit+5-testingCost/2500-tempPenalty*1.5);
-  const coolingLoss=Math.round(accepted*clamp(tempPenalty*.025+Math.max(0,85-chain.cold)*.0015,0,.18));
-  spoiled=coolingLoss;
-  delivered=Math.max(0,accepted-coolingLoss);
-  chain.milkVolume=delivered;
-  profit=Math.round(delivered*2.7-testingCost-Number(v.qualityTestingBudget||0)*.1-Math.max(0,4-temp)*350+profit);
-  selectedInputs.push('Laboratory spend ₹'+testingCost.toLocaleString('en-IN'),'BMC target '+temp+'°C','Unfunded / missed test risk '+Math.round(qualityPenalty));
- }
- if(state.round===3){
-  const routes=[{key:'north',cap:2600,km:35,stops:3},{key:'river',cap:2200,km:48,stops:4},{key:'remoteRoute',cap:1800,km:68,stops:5}];
-  let routed=0,routeCost=0,lateLoss=0,routeOnTime=0;
-  for(const route of routes){
-   const volume=Math.max(0,Number(v[route.key+'Volume']||0));
-   const vehicle=v[route.key+'Vehicle']||'insulated',departure=v[route.key+'Departure']||'06:00';
-   const vehicleCapacity=vehicle==='insulated'?route.cap:vehicle==='contract'?route.cap*.9:route.cap*.58;
-   const loaded=Math.min(volume,vehicleCapacity);
-   const overload=Math.max(0,volume-loaded);rejected+=overload;
-   const lateHours=Math.max(0,Number(departure.slice(0,2))-6);
-   const handlingLoss=vehicle==='cans'?.035:vehicle==='contract'?.018:.008;
-   const timeLoss=clamp(lateHours*.018+Math.max(0,route.km-50)*.0008,0,.12);
-   const loss=Math.round(loaded*(handlingLoss+timeLoss));
-   lateLoss+=loss;routed+=Math.max(0,loaded-loss);
-   if(lateHours===0)routeOnTime+=Math.max(0,loaded-loss);
-   routeCost+=route.km*(vehicle==='contract'?105:vehicle==='cans'?65:82)+route.stops*260;
-   selectedInputs.push(route.key+' route '+volume.toLocaleString('en-IN')+' L · '+vehicle+' · '+departure);
-  }
-  const unallocated=Math.max(0,inputMilk-routes.reduce((sum,r)=>sum+Number(v[r.key+'Volume']||0),0));
-  rejected+=unallocated;spoiled=lateLoss;delivered=routed;
-  const routeCoverage=inputMilk?routed/inputMilk*100:0;
-  chain.service=clamp(chain.service+(routeCoverage-92)*.3);
-  chain.cold=clamp(chain.cold-(lateLoss/Math.max(1,inputMilk))*100*.4);
-  chain.reliability=clamp(chain.reliability+(routeOnTime/Math.max(1,routed)*100-85)*.18);
-  chain.capitalFit=clamp(chain.capitalFit+6-routes.filter(r=>Number(v[r.key+'Volume']||0)>0).length*1.2-routeCost/1200);
-  chain.riskFit=clamp(chain.riskFit+5-(unallocated/Math.max(1,inputMilk))*100*.22);
-  chain.milkVolume=delivered;
-  profit=Math.round(delivered*1.75-routeCost-4200+profit);
-  selectedInputs.push('Total route allocation '+routes.reduce((sum,r)=>sum+Number(v[r.key+'Volume']||0),0).toLocaleString('en-IN')+' L','Unallocated / overload '+(unallocated+rejected-unallocated).toLocaleString('en-IN')+' L');
- }
- if(state.round===4){
-  const products=[{key:'liquidMilk',margin:2.8,yield:.99},{key:'dahi',margin:3.8,yield:.975},{key:'paneer',margin:5.1,yield:.94}];
-  const planned=products.reduce((sum,p)=>sum+Math.max(0,Number(v[p.key]||0)),0);
-  const processCapacity=6500,processInput=Math.min(inputMilk,planned,processCapacity);
-  const overflow=Math.max(0,planned-Math.min(inputMilk,processCapacity));
-  rejected=Math.max(0,inputMilk-processCapacity);
-  const ratio=planned?Math.min(1,processInput/planned):0;
-  let output=0,contribution=0;
-  products.forEach(p=>{const amount=Math.max(0,Number(v[p.key]||0))*ratio;output+=amount*p.yield;contribution+=amount*p.margin;selectedInputs.push(p.key+' scheduled '+Math.round(amount).toLocaleString('en-IN')+' L')});
-  const maintenance=Number(v.maintenanceMinutes||0),cip=Number(v.cipMinutes||0),changes=Number(v.changeovers||0);
-  const schedulePenalty=Math.max(0,60-maintenance)*.00045+Math.max(0,60-cip)*.0006+Math.max(0,changes-3)*.012;
-  spoiled=Math.round(processInput-output+Math.min(inputMilk,overflow)*.025);
-  delivered=Math.max(0,Math.round(output*(1-schedulePenalty)*clamp(100+Number(effects.yield||0),70,110)/100));
-  chain.yield=clamp(processInput?delivered/processInput*100:0);
-  chain.quality=clamp(chain.quality+(cip>=60?3:-7)+(maintenance>=45?2:-4));
-  chain.reliability=clamp(chain.reliability+(maintenance-45)*.12+(cip-60)*.1-changes*1.5);
-  chain.marketFit=clamp(chain.marketFit+8-Math.abs((Number(v.paneer)||0)/Math.max(1,planned)*100-15)*.22);
-  chain.capitalFit=clamp(chain.capitalFit+6-Math.abs(planned-inputMilk)*.012-changes*1.2);
-  chain.waste=clamp(chain.waste+(overflow/Math.max(1,inputMilk))*15+schedulePenalty*100);
-  chain.milkVolume=delivered;
-  profit=Math.round(contribution-maintenance*18-cip*14-changes*850-5000+profit);
-  selectedInputs.push('Total schedule '+planned.toLocaleString('en-IN')+' L against '+inputMilk.toLocaleString('en-IN')+' L available','Maintenance '+maintenance+' min · CIP '+cip+' min · changeovers '+changes,'Unused / overbooked allocation '+Math.round(Math.abs(inputMilk-planned)).toLocaleString('en-IN')+' L');
- }
- if(state.round===5){
-  const channels=[{key:'kirana',demand:2200,margin:8.2},{key:'modernTrade',demand:1800,margin:7.2},{key:'institutions',demand:1400,margin:6.2},{key:'ruralRetail',demand:900,margin:7.0}];
-  const premium=Number(v.retailPremium??3),priceFactor=clamp(1-Math.max(0,premium-3)*.018,.76,1.05);
-  const fefo=Number(v.fefoCompliance??90),cold=Number(v.coldChainCoverage??90),buffer=Number(v.inventoryBuffer??8);
-  let totalAllocated=0,fulfilled=0,revenue=0,unsold=0,shortage=0;
-  channels.forEach(c=>{
-   const planned=Math.max(0,Number(v[c.key+'Allocation']||0)),demand=c.demand*priceFactor,served=Math.min(planned,demand);
-   totalAllocated+=planned;fulfilled+=served;unsold+=Math.max(0,planned-served);shortage+=Math.max(0,demand-served);
-   revenue+=served*(c.margin+premium);selectedInputs.push(c.key+' allocation '+planned.toLocaleString('en-IN')+' L against demand '+Math.round(demand).toLocaleString('en-IN')+' L');
-  });
-  const allocationExcess=Math.max(0,totalAllocated-inputMilk);
-  rejected=allocationExcess;spoiled=Math.round(unsold*(1-fefo/100*.75)+unsold*Math.max(0,buffer-10)*.006+fulfilled*Math.max(0,85-chain.cold)*.001);
-  delivered=Math.max(0,Math.round(fulfilled));
-  chain.service=clamp(fulfilled/Math.max(1,channels.reduce((sum,c)=>sum+c.demand*priceFactor,0))*100);
-  chain.cold=clamp(chain.cold+(cold-85)*.18);
-  chain.waste=clamp(chain.waste+(unsold/Math.max(1,inputMilk))*100*.7+(100-fefo)*.025+Math.max(0,buffer-10)*.2,0,50);
-  chain.marketFit=clamp(chain.marketFit+10-Math.abs(totalAllocated-inputMilk)*.009-Math.abs(premium-3)*1.5);
-  chain.riskFit=clamp(chain.riskFit+(fefo-80)*.08+(cold-80)*.08-Math.max(0,buffer-15)*.3);
-  chain.milkVolume=delivered;chain.totalDelivered=delivered;
-  profit=Math.round(revenue-spoiled*3-cold*48-buffer*180-7000+profit);
-  selectedInputs.push('Total channel allocation '+totalAllocated.toLocaleString('en-IN')+' L','Demand fulfilled '+delivered.toLocaleString('en-IN')+' L','Unsold / expiry exposure '+spoiled.toLocaleString('en-IN')+' L');
- }
- onTime=Math.round(delivered*chain.service/100);
- if(effects.service)chain.service=clamp(chain.service+Number(effects.service));
- if(state.round!==4&&effects.yield)chain.yield=clamp(chain.yield+Number(effects.yield));
- if(state.round===1){chain.totalRejected=rejected}else chain.totalRejected=Number(chain.totalRejected||0)+rejected;
- chain.totalSpoiled=Number(chain.totalSpoiled||0)+spoiled;
- state.cash=Math.max(0,state.cash+profit);
- const prediction={volume:state.prediction.volume===''?null:Number(state.prediction.volume),cash:state.prediction.cash===''?null:Number(state.prediction.cash)};
- const final=calculateFinalPerformance();
- return{round:state.round,collected,delivered,rejected,held,spoiled,onTime,profit,event:state.event?.title||'Normal operations',concept:round.concept,selectedInputs,inputs:{...v},rationale:state.rationale||'',prediction,lesson:round.lesson,opsScore:final.opsScore,strategyScore:final.strategyScore,cpi:final.cpi,metrics:{quality:chain.quality,cold:chain.cold,service:chain.service,yield:chain.yield,reliability:chain.reliability,waste:chain.waste,capitalFit:chain.capitalFit,marketFit:chain.marketFit,riskFit:chain.riskFit},chain:{...chain}};
-}
 async function submitDecision(){
  if(state.submitted){toast('Your operating plan is already committed for this stage.');return}
  const rationale=(document.getElementById('teamRationale')?.value||'').trim();
@@ -507,17 +360,22 @@ async function submitDecision(){
  if(rationale.length<25){toast('Add a short team rationale of at least 25 characters before committing.');return}
  if(forecastVolume===''||forecastCash===''){toast('Enter your predicted output and cash impact before committing.');return}
  state.rationale=rationale;state.prediction={volume:forecastVolume,cash:forecastCash};
- const rollback={cash:state.cash,trust:state.trust,chain:JSON.parse(JSON.stringify(state.chain)),ledger:state.ledger.slice()};
- const row=calculateDecision();state.ledger.push(row);state.submitted=true;state.lastRoundRecord=row;
- const score=calculateFinalPerformance().cpi;
- render();renderRoundDebrief(row);clearInterval(window.tick);
- if(liveReady()&&state.teamId){
-  const saved=await getTeamDecisions();
-  const decisions={...saved,[String(state.round)]:{...row,submitted:true,inputs:{...state.choices},choices:{...state.choices},rationale:state.rationale,prediction:state.prediction},ledger:state.ledger,chain:state.chain};
-  const {error}=await db.from('teams').update({cash:state.cash,trust:state.trust,score,decisions}).eq('id',state.teamId);
-  if(error){state.cash=rollback.cash;state.trust=rollback.trust;state.chain=rollback.chain;state.ledger=rollback.ledger;state.submitted=false;state.lastRoundRecord=null;render();renderRoundControls();toast('Could not save operating plan: '+error.message);return}
-  showLiveWaiting();await refreshLeaderboard();
- }else{
+ const live=Boolean(liveReady()&&state.teamId);
+ // All scoring happens on the server. The browser only sends the plan and displays the returned result.
+ let response;
+ try{
+  const res=await fetch('/api/round',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+   teamId:live?state.teamId:null,demo:!live,choices:{...state.choices},rationale,prediction:state.prediction,
+   demoState:live?undefined:{round:state.round,chain:state.chain,cash:state.cash,trust:state.trust,ledger:state.ledger,event:state.event}
+  })});
+  response=await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(response.error||'Scoring service unavailable');
+ }catch(error){toast('Could not commit plan: '+error.message);return}
+ state.cash=response.cash;state.trust=response.trust;state.chain=response.chain;state.ledger=response.ledger;
+ state.performance=response.performance;state.submitted=true;state.lastRoundRecord=response.row;
+ render();renderRoundDebrief(response.row);clearInterval(window.tick);
+ if(live){showLiveWaiting();await refreshLeaderboard()}
+ else{
   const lock=document.getElementById('lockBtn'),next=document.getElementById('nextRoundBtn');if(lock)lock.style.display='none';if(next)next.style.display='block';
   toast('Stage '+state.round+' complete. Review your forecast accuracy and learning debrief.');
  }
@@ -550,37 +408,7 @@ function render(){
  updateSupplyChainStage();
 }
 function startTimer(){let s=300;clearInterval(window.tick);const timer=document.getElementById('timer');if(timer)timer.textContent='05:00';window.tick=setInterval(()=>{s--;if(timer)timer.textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(s<=0){clearInterval(window.tick);if(!state.submitted)submitDecision()}},1000)}
-function calculateFinalPerformance(chainArg,cashArg,trustArg){
- const chain=chainArg||state.chain||initialChain(),cash=cashArg==null?state.cash:cashArg,trust=trustArg==null?state.trust:trustArg;
- const operationalMetrics=[
-  ['Milk quality & acceptance',clamp(Math.round(chain.quality)),12,'operations'],
-  ['Cold-chain integrity',clamp(Math.round(chain.cold)),12,'operations'],
-  ['On-time service',clamp(Math.round(chain.service)),12,'operations'],
-  ['Processing yield & waste',clamp(Math.round(chain.yield*.7+(100-chain.waste)*.3)),12,'operations'],
-  ['Asset and network reliability',clamp(Math.round(chain.reliability)),12,'operations']
- ];
- const financial=clamp(Math.round(70+(cash-INITIAL_CASH)/25000));
- const strategicMetrics=[
-  ['Producer and channel value',clamp(Math.round(trust)),10,'strategy'],
-  ['Unit economics',financial,10,'strategy'],
-  ['Capacity and capital alignment',clamp(Math.round(chain.capitalFit)),8,'strategy'],
-  ['Market and product fit',clamp(Math.round(chain.marketFit)),7,'strategy'],
-  ['Risk and resilience',clamp(Math.round(chain.riskFit*.65+chain.reliability*.2+chain.cold*.15)),5,'strategy']
- ];
- const metrics=[...operationalMetrics,...strategicMetrics];
- const operationsPoints=operationalMetrics.reduce((sum,m)=>sum+m[1]*m[2],0);
- const strategyPoints=strategicMetrics.reduce((sum,m)=>sum+m[1]*m[2],0);
- const opsScore=Math.round(operationsPoints/60),strategyScore=Math.round(strategyPoints/40);
- const cpi=Math.round(opsScore*.6+strategyScore*.4);
- return{metrics,cpi,opsScore,strategyScore,totalDelivered:chain.totalDelivered||0,totalCollected:chain.totalCollected||0,totalRejected:chain.totalRejected||0,totalSpoiled:chain.totalSpoiled||0,farmer:trust,chain:{...chain}};
-}
-function calculateStoredTeamPerformance(team){
- const decisions=team.decisions||{},ledger=Array.isArray(decisions.ledger)?decisions.ledger:[1,2,3,4,5].map(r=>decisions[String(r)]).filter(x=>x&&typeof x.profit==='number');
- const chain=decisions.chain||initialChain();
- if(!chain.totalDelivered){chain.totalDelivered=ledger.reduce((sum,x)=>sum+(Number(x.round)===5?Number(x.delivered||0):0),0);chain.totalCollected=ledger.reduce((sum,x)=>sum+(Number(x.round)===1?Number(x.collected||0):0),0);chain.totalRejected=ledger.reduce((sum,x)=>sum+Number(x.rejected||0),0);chain.totalSpoiled=ledger.reduce((sum,x)=>sum+Number(x.spoiled||0),0)}
- const perf=calculateFinalPerformance(chain,Number(team.cash||INITIAL_CASH),Number(team.trust||76));
- return{ledger,roundsDone:ledger.length,totalProfit:ledger.reduce((sum,x)=>sum+Number(x.profit||0),0),totalCollected:perf.totalCollected,totalDelivered:perf.totalDelivered,totalRejected:perf.totalRejected,metrics:perf.metrics,cpi:perf.cpi,opsScore:perf.opsScore,strategyScore:perf.strategyScore,finalCash:Number(team.cash||0),trust:Number(team.trust||0),quality:chain.quality,cold:chain.cold,service:chain.service,waste:chain.waste};
-}
+function emptyPerformance(team){const ledger=Array.isArray(team.decisions?.ledger)?team.decisions.ledger:[];return{ledger,roundsDone:ledger.length,metrics:[],cpi:0,opsScore:0,strategyScore:0,totalProfit:0,totalCollected:0,totalDelivered:0,totalRejected:0,finalCash:Number(team.cash||0),trust:Number(team.trust||0)}}
 async function renderOrganiserPerformanceDashboard(){
  if(!liveReady()||!state.sessionId){toast('Connect the organiser to a live room first.');return}
  const panel=document.getElementById('organiserPerformanceDashboard');
@@ -588,7 +416,7 @@ async function renderOrganiserPerformanceDashboard(){
  panel.style.display='block';
  const {data,error}=await db.from('teams').select('id,name,members,cash,trust,score,alive,decisions,created_at').eq('session_id',state.sessionId);
  if(error){toast('Could not load team performance: '+error.message);return}
- const teams=(data||[]).map(team=>({...team,performance:calculateStoredTeamPerformance(team)})).sort((a,b)=>b.performance.cpi-a.performance.cpi);
+ const teams=(data||[]).map(team=>({...team,performance:team.decisions?.performance||emptyPerformance(team)})).sort((a,b)=>b.performance.cpi-a.performance.cpi);
  const complete=teams.filter(t=>t.performance.roundsDone===5).length;
  document.getElementById('organiserDashboardMeta').textContent=teams.length+' teams · '+complete+' completed all 5 rounds';
  const average=teams.length?Math.round(teams.reduce((s,t)=>s+t.performance.cpi,0)/teams.length):0;
@@ -611,7 +439,7 @@ async function renderOrganiserPerformanceDashboard(){
 function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
 async function showFinalResults(){
- const result=calculateFinalPerformance();state.finalCpi=result.cpi;
+ const result=state.performance;if(!result){toast('Final results are not available yet.');return}state.finalCpi=result.cpi;
  const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
  set('finalCpi',result.cpi);set('finalCash','₹'+Math.round(state.cash).toLocaleString('en-IN'));set('finalDelivered',result.totalDelivered.toLocaleString('en-IN')+' L');set('finalTrust',result.farmer);
  set('resultsTitle',result.cpi>=85?'A resilient cooperative, end to end.':result.cpi>=70?'A workable chain with improvement opportunities.':'The chain exposed important operating gaps.');

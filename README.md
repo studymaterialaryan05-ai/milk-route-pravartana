@@ -48,6 +48,19 @@ Supabase documents browser initialization with the project URL and publishable k
 5. Submit the team's decision.
 6. The team waits in the live room until the organiser advances the round.
 
+## Server-side scoring (required)
+
+Scoring runs in `api/round.js`, a Vercel serverless function. The browser sends the team's plan and displays the result. It never sees the scoring rules.
+
+1. In Supabase: Project Settings → API → copy the **service_role** key.
+2. In Vercel: Project → Settings → Environment Variables → add `SUPABASE_SERVICE_ROLE_KEY` (Production and Preview). Keep it secret; never put it in `app.js`.
+3. Redeploy the site.
+4. Run `supabase-scoring-migration.sql` in the Supabase SQL Editor. This blocks browsers from writing team scores directly.
+
+Demo mode (no Supabase) also scores through `/api/round`, but nothing is saved or ranked.
+
+Remaining gaps for a high-stakes event: session changes (round, disruption, status) are still written with the anon key, and team decisions remain readable by anyone with the publishable key. Organiser actions need proper sign-in to close these.
+
 ## Important prototype security note
 
 The current competition build uses anonymous Supabase access so students can join without creating accounts. The RLS policies therefore allow the browser to read/write the competition tables. This is suitable for a controlled student-event prototype, but it is not production-grade authorization.
