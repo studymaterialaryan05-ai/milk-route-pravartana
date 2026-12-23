@@ -24,7 +24,7 @@
           <h1>MILK<br><em>ROUTE</em></h1>
           <p class="hero-sub">Keep the milk moving. Keep the cooperative alive.</p>
           <p class="muted">A strategic supply-chain war room set inside a village dairy cooperative in Gujarat. Experience an Indian dairy cooperative from farm gate to retail shelf. Make operational decisions, see the milk journey in 3D, and learn how one stage shapes the next.</p>
-          <div class="cta-row"><button class="btn primary" onclick="showJoin()">ENTER THE SIMULATION <span>↗</span></button><button class="btn ghost" onclick="showRules()">HOW IT WORKS</button><button class="text-btn" onclick="showAdmin()">ORGANISER</button></div>
+          <div class="cta-row portal-entry-grid"><a class="btn primary" href="participant.html">PARTICIPANT PORTAL <span>↗</span></a><a class="btn ghost" href="organiser.html">ORGANISER PORTAL <span>↗</span></a><button class="text-btn" onclick="showRules()">HOW IT WORKS</button></div>
         </div>
         <div class="hero-visual">
           <div class="route-map">
@@ -46,7 +46,7 @@
         <label>TEAM NAME<input id="teamName" placeholder="e.g. Dairy Titans" /></label>
         <label>TEAM MEMBERS<input id="members" placeholder="Aarav, Meera, Kabir, Riya" /></label>
         <button class="btn primary full" onclick="startGame()">TAKE CONTROL →</button>
-        <button class="text-btn" onclick="go('landing')">← Back</button>
+        <a class="text-btn" href="participant.html">← Participant home</a>
       </div>
     </section>
 
@@ -132,7 +132,7 @@
       </div>
     </section>
 
-    <section id="admin" class="screen"><div class="panel"><div class="eyebrow">ORGANISER CONTROL</div><h2>Command centre.</h2><label>LIVE ROOM CODE<input id="adminCode" value="IRMA-RM-01" /></label><div class="admin-actions"><button class="btn primary" onclick="createLiveRoom()">CREATE LIVE ROOM</button><button class="btn ghost" onclick="connectAdmin()">CONNECT TO ROOM</button></div><p class="muted small">Share this code with every team. Teams must join the same code to enter the same live simulation.</p><p class="eyebrow">ACTIVE ROOM · <strong id="adminRoomCode">—</strong></p><div class="admin-grid"><div class="admin-stat"><span>ROUND</span><b id="adminRound">01</b></div><div class="admin-stat"><span>TEAMS ALIVE</span><b id="adminAlive">0</b></div><div class="admin-stat"><span>EVENT</span><b id="adminEvent">STANDBY</b></div></div><div class="admin-team-list"><div class="card-head"><div><span>LIVE TEAMS</span><h3>Connected teams</h3></div><span class="muted small">Updates automatically</span></div><div id="adminTeams"><div class="muted small">No teams connected yet.</div></div></div>
+    <section id="admin" class="screen"><div class="panel"><div class="eyebrow">ORGANISER PORTAL · CONTROL CENTRE</div><a class="text-btn" href="organiser.html">← Organiser home</a><h2>Command centre.</h2><label>LIVE ROOM CODE<input id="adminCode" value="IRMA-RM-01" /></label><div class="admin-actions"><button class="btn primary" onclick="createLiveRoom()">CREATE LIVE ROOM</button><button class="btn ghost" onclick="connectAdmin()">CONNECT TO ROOM</button></div><p class="muted small">Share this code with every team. Teams must join the same code to enter the same live simulation.</p><p class="eyebrow">ACTIVE ROOM · <strong id="adminRoomCode">—</strong></p><div class="admin-grid"><div class="admin-stat"><span>ROUND</span><b id="adminRound">01</b></div><div class="admin-stat"><span>TEAMS ALIVE</span><b id="adminAlive">0</b></div><div class="admin-stat"><span>EVENT</span><b id="adminEvent">STANDBY</b></div></div><div class="admin-team-list"><div class="card-head"><div><span>LIVE TEAMS</span><h3>Connected teams</h3></div><span class="muted small">Updates automatically</span></div><div id="adminTeams"><div class="muted small">No teams connected yet.</div></div></div>
 <div class="admin-performance-launch">
   <div><span>POST-GAME ANALYSIS</span><h3>Team performance dashboard</h3><p>Compare every team's final CPI, five operating measures, five strategic measures, financial outcome and round-by-round execution.</p></div>
   <button class="btn primary" onclick="renderOrganiserPerformanceDashboard()">OPEN PERFORMANCE DASHBOARD</button>
