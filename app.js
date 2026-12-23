@@ -719,7 +719,7 @@ function endGame(){
 }
 function closeExitConfirm(){const modal=document.getElementById('exitConfirmModal');if(modal){modal.classList.remove('visible')}}
 function confirmExitGame(){
- closeExitConfirm();clearInterval(window.tick);
+ closeExitConfirm();clearInterval(window.tick);if(window.teamHeartbeatTimer){clearInterval(window.teamHeartbeatTimer);window.teamHeartbeatTimer=null;}
  if(state.round>=5&&state.submitted)showFinalResults();
  else{go('landing');toast('Simulation exited.')}
 }
