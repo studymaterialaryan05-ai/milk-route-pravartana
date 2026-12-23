@@ -811,9 +811,9 @@ function initSupplyChain3D(){
   function updateStage(n){
    const activeStations=n===2?[1,2]:n===3?[]:[n===1?0:n===4?3:4];
    stations.forEach((st,index)=>{const active=activeStations.includes(index);st.beacon.material.color.setHex(active?targetColors[index]:0x59645b);st.group.scale.setScalar(active?1.12:1);st.beacon.scale.setScalar(active?1.5:1)});
-   const routeActive=n===3;roadMat.emissive.setHex(routeActive?0x314d25:0x000000);roadMat.emissiveIntensity=routeActive?.7:0;
+   const routeActive=n===3;
    truckStartX=truck.position.x;truckTargetX=stageTruckPositions[n-1]??-12;truckMotionStarted=performance.now();
-   truck.scale.setScalar(routeActive?1.12:1);arrow.material.color.setHex(routeActive?0xd8ff4f:0xd9bf57);
+   arrow.material.color.setHex(routeActive?0xd8ff4f:0xd9bf57);
   }
   function resize(){const w=canvas.clientWidth||900,h=canvas.clientHeight||300;if(w===lastWidth&&h===lastHeight)return;lastWidth=w;lastHeight=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
   const animate=now=>{
