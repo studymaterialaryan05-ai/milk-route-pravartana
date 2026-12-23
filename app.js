@@ -831,3 +831,8 @@ function initSupplyChain3D(){
 }
 
 initLive();render();renderRoundControls();initSupplyChain3D();
+// Dedicated organiser entry: keep the participant experience separate while reusing the shared game engine.
+if(new URLSearchParams(window.location.search).get('portal')==='organiser'){
+  state.role='admin';
+  go('admin');
+}
