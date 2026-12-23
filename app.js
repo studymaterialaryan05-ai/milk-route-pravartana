@@ -160,11 +160,36 @@ function showAdmin(){if(portalMode==='participant'){toast('Open the organiser po
 if(portalMode==='participant')setTimeout(()=>go('join'),0);
 if(portalMode==='organiser')setTimeout(()=>go('admin'),0);
 function setLiveStatus(){const label=document.getElementById('modeLabel');if(label)label.textContent=liveReady()?'LIVE MULTIPLAYER':'DEMO MODE'}
+const ORGANISER_EMAIL='rm47179@irma.ac.in';
+let organiserVerified=false;
 async function initLive(){
  if(!isLive()){setLiveStatus();return}
- db=window.supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY);
+ db=window.supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ const {data:{session}}=await db.auth.getSession();
+ if(session) await verifyOrganiserSession(session);
+ db.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>verifyOrganiserSession(session),0)});
  setLiveStatus();
 }
+async function verifyOrganiserSession(session){
+ const email=(session?.user?.email||'').toLowerCase();
+ organiserVerified=Boolean(session&&email===ORGANISER_EMAIL);
+ const controls=document.getElementById('organiserControls'),status=document.getElementById('organiserAuthStatus');
+ const signout=document.getElementById('organiserSignOutBtn'),otp=document.getElementById('organiserOtpBtn');
+ if(controls)controls.hidden=!organiserVerified;
+ if(signout)signout.style.display=session?'inline-flex':'none';
+ if(otp)otp.style.display=session?'none':'inline-flex';
+ if(status)status.textContent=organiserVerified?'Signed in as '+email+'. Organiser controls unlocked.':session?'This account is not authorised for MILK ROUTE organiser access.':'Sign in is required before organiser controls become available.';
+ if(session&&!organiserVerified)await db.auth.signOut();
+}
+async function sendOrganiserOtp(){
+ if(!liveReady()){toast('Live connection is not available.');return}
+ const {error}=await db.auth.signInWithOtp({email:ORGANISER_EMAIL,options:{emailRedirectTo:location.origin+location.pathname+'?portal=organiser'}});
+ if(error){toast('Could not send sign-in link: '+error.message);return}
+ const status=document.getElementById('organiserAuthStatus');if(status)status.textContent='Sign-in link sent to '+ORGANISER_EMAIL+'. Open it on this device to continue.';
+ toast('Secure sign-in link sent.');
+}
+async function signOutOrganiser(){if(db)await db.auth.signOut();organiserVerified=false;const controls=document.getElementById('organiserControls');if(controls)controls.hidden=true;toast('Organiser signed out.')}
+function requireOrganiser(){if(!organiserVerified){toast('Sign in with the authorised organiser email first.');return false}return true}
 
 async function joinLiveRoom(){
  if(!liveReady())return false;
@@ -280,6 +305,7 @@ function pickEvent(){
  return pool.length?JSON.parse(JSON.stringify(pool[Math.floor(Math.random()*pool.length)])):null;
 }
 async function triggerEvent(){
+ if(!requireOrganiser())return;
  if(state.role!=='admin'){toast('Only the organiser can issue a live disruption.');return}
  if(!state.sessionId){toast('Create or connect to a live room before issuing a disruption.');return}
  if(state.event?.round===state.round&&state.event?.issuedAt){toast('A disruption has already been issued in this stage.');return}
@@ -569,6 +595,7 @@ async function nextRound(){
  renderEvent();render();renderRoundControls();startTimer();toast('Stage '+String(state.round).padStart(2,'0')+' opened.');
 }
 async function advanceLiveRound(){
+ if(!requireOrganiser())return;
  if(!liveReady()||!state.sessionId)return;
  if(state.round>=5){const {error}=await db.from('game_sessions').update({status:'finished'}).eq('id',state.sessionId);if(error){toast('Could not close the room: '+error.message);return}clearInterval(window.tick);go('admin');await renderOrganiserPerformanceDashboard();toast('Simulation complete. Team performance dashboard is ready.');return}
  const next=state.round+1;
@@ -661,6 +688,7 @@ async function showFinalResults(){
  await refreshLeaderboard();go('results');
 }
 async function createLiveRoom(){
+ if(!requireOrganiser())return;
  if(!liveReady()){toast('Configure Supabase URL and publishable key in app.js first.');return}
  const code=(document.getElementById('adminCode').value||'IRMA-RM-01').trim().toUpperCase();
  const {data,error}=await db.from('game_sessions').insert({code,round:1,status:'live',event:null,settings:{competition:'Milk Route',version:'6.0',model:'Indian dairy operations 60 strategy 40 simulation',startingMilkLitres:6000,startingCapital:INITIAL_CASH}}).select().single();
@@ -668,6 +696,7 @@ async function createLiveRoom(){
  state.sessionId=data.id;state.sessionCode=code;state.round=1;state.event=data.event;state.role='admin';subscribeLive();renderEvent();refreshDisruptionPicker();render();toast('LIVE ROOM '+code+' CREATED');document.getElementById('adminRoomCode').textContent=code;go('admin')
 }
 async function connectAdmin(){
+ if(!requireOrganiser())return;
  if(!liveReady()){toast('Configure Supabase first.');return}
  const code=(document.getElementById('adminCode').value||'IRMA-RM-01').trim().toUpperCase();const {data,error}=await db.from('game_sessions').select('*').eq('code',code).maybeSingle();if(error||!data){toast('Room not found. Create it first.');return}
  state.sessionId=data.id;state.sessionCode=code;state.round=data.round;state.event=data.event;state.role='admin';subscribeLive();renderEvent();refreshDisruptionPicker();render();document.getElementById('adminRoomCode').textContent=code;await refreshLeaderboard();toast('Connected to live room '+code);go('admin')
