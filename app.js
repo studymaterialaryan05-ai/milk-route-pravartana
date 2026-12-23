@@ -168,9 +168,8 @@ async function initLive(){
 
 async function joinLiveRoom(){
  if(!liveReady())return false;
- const code=(document.getElementById('gameCode').value||'').trim().toUpperCase();
- const {data,error}=await db.from('game_sessions').select('*').eq('code',code).maybeSingle();
- if(error||!data){toast('Live room not found. Ask the organiser for the active game code.');return false}
+ const {data,error}=await db.from('game_sessions').select('*').eq('status','live').filter('settings->>version','eq','6.0').order('created_at',{ascending:false}).limit(1).maybeSingle();
+ if(error||!data){toast('No active MILK ROUTE session is open yet. Please wait for the organiser to open the game.');return false}
  if(data.status==='finished'){toast('This room is already finished.');return false}
  if(data.settings?.version!=='6.0'){toast('This room belongs to an older simulation version. Ask the organiser to create a fresh room for the five-stage dairy supply chain.');return false}
  state.sessionId=data.id;state.sessionCode=data.code;state.round=data.round;state.event=data.event;
