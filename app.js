@@ -173,8 +173,25 @@ async function joinLiveRoom(){
  if(data.status==='finished'){toast('This room is already finished.');return false}
  if(data.settings?.version!=='6.0'){toast('This room belongs to an older simulation version. Ask the organiser to create a fresh room for the five-stage dairy supply chain.');return false}
  state.sessionId=data.id;state.sessionCode=data.code;state.round=data.round;state.event=data.event;
- state.team=(document.getElementById('teamName').value||'DAIRY TITANS').toUpperCase();state.members=(document.getElementById('members').value||'').trim();
- const existing=await db.from('teams').select('*').eq('session_id',data.id).eq('name',state.team).maybeSingle();
+ state.team=(document.getElementById('teamName').value||'DAIRY TITANS').trim().toUpperCase();state.members=(document.getElementById('members').value||'').trim();
+ const roster=state.members.split(',').map(n=>n.trim()).filter(Boolean);
+ const normaliseName=n=>n.normalize('NFKC').toLocaleLowerCase().replace(/\\s+/g,' ').trim();
+ const {data:registeredTeams,error:rosterError}=await db.from('teams').select('id,name,members').eq('session_id',data.id);
+ if(rosterError){toast('Could not verify team allocation. Please try again.');return false}
+ const existingTeam=(registeredTeams||[]).find(t=>normaliseName(t.name)===normaliseName(state.team));
+ if(existingTeam){
+  const oldMembers=(existingTeam.members||'').split(',').map(n=>normaliseName(n)).filter(Boolean);
+  const newMembers=roster.map(normaliseName);
+  if(oldMembers.length!==newMembers.length||oldMembers.some((n,i)=>n!==newMembers[i])){
+   toast('This team name is already registered with a different member list. Contact the organiser.');return false;
+  }
+  state.teamId=existingTeam.id;
+ }else{
+  const usedNames=new Set((registeredTeams||[]).flatMap(t=>(t.members||'').split(',').map(normaliseName).filter(Boolean)));
+  const conflicts=roster.filter(n=>usedNames.has(normaliseName(n)));
+  if(conflicts.length){toast('Already allocated to another team: '+conflicts.join(', ')+'. Contact the organiser.');return false}
+ }
+ const existing=existingTeam?{data:await db.from('teams').select('*').eq('id',existingTeam.id).single().then(r=>r.data)}:{data:null};
  if(existing.data){
   state.teamId=existing.data.id;state.cash=Number(existing.data.cash);state.trust=Number(existing.data.trust);
   const saved=existing.data.decisions||{};state.submitted=Boolean(saved[String(state.round)]?.submitted);
