@@ -80,7 +80,8 @@ with check (user_id = auth.uid());
 revoke all on public.game_sessions from anon;
 revoke all on public.teams from anon;
 grant select, insert, update on public.game_sessions to authenticated;
-grant select, insert, update on public.teams to authenticated;
+revoke update on table public.teams from authenticated;
+grant select, insert on public.teams to authenticated;
 
 do $$
 begin
@@ -93,3 +94,10 @@ begin
   alter publication supabase_realtime add table public.teams;
 exception when duplicate_object then null;
 end $$;
+
+
+-- Server-side scoring hardening (2026-12-23)
+-- Participant devices cannot directly change score-bearing team fields.
+-- The submit-milk-route-decision Edge Function performs trusted updates.
+revoke update on table public.teams from authenticated;
+grant select, insert on public.teams to authenticated;
