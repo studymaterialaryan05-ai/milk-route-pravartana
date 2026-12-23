@@ -2,7 +2,7 @@
 const CONFIG={SUPABASE_URL:'https://orhcsrynrzorrnlupbih.supabase.co',SUPABASE_KEY:'sb_publishable_u3XeeyIL0d9kds658HTg_g_R6syc4AH'};
 const isLive=()=>CONFIG.SUPABASE_URL.startsWith('https://')&&!CONFIG.SUPABASE_URL.includes('YOUR_')&&CONFIG.SUPABASE_KEY&&!CONFIG.SUPABASE_KEY.includes('YOUR_')&&window.supabase;
 const INITIAL_CASH=500000;
-const state={round:1,team:'DAIRY TITANS',members:'4 operators',cash:INITIAL_CASH,trust:76,rank:'—',submitted:false,event:null,ledger:[],choices:{},rationale:'',prediction:{volume:'',cash:''},chain:null,lastRoundRecord:null,sessionId:null,teamId:null,sessionCode:'',role:'player',finalCpi:0};
+const state={round:1,team:'DAIRY TITANS',members:'',cash:INITIAL_CASH,trust:76,rank:'—',submitted:false,event:null,ledger:[],choices:{},rationale:'',prediction:{volume:'',cash:''},chain:null,lastRoundRecord:null,sessionId:null,teamId:null,sessionCode:'',role:'player',finalCpi:0};
 let db=null,sessionChannel=null,teamsChannel=null,leaderboardRefreshTimer=null;
 function initialChain(){return{milkVolume:6000,quality:92,cold:90,service:92,yield:96,reliability:91,waste:3,capitalFit:78,marketFit:76,riskFit:80,liquidShare:70,totalCollected:0,totalDelivered:0,totalRejected:0,totalSpoiled:0}}
 const rounds=[
@@ -174,7 +174,7 @@ async function joinLiveRoom(){
  if(data.status==='finished'){toast('This room is already finished.');return false}
  if(data.settings?.version!=='6.0'){toast('This room belongs to an older simulation version. Ask the organiser to create a fresh room for the five-stage dairy supply chain.');return false}
  state.sessionId=data.id;state.sessionCode=data.code;state.round=data.round;state.event=data.event;
- state.team=(document.getElementById('teamName').value||'DAIRY TITANS').toUpperCase();state.members=document.getElementById('members').value||'4 operators';
+ state.team=(document.getElementById('teamName').value||'DAIRY TITANS').toUpperCase();state.members=(document.getElementById('members').value||'').trim();
  const existing=await db.from('teams').select('*').eq('session_id',data.id).eq('name',state.team).maybeSingle();
  if(existing.data){
   state.teamId=existing.data.id;state.cash=Number(existing.data.cash);state.trust=Number(existing.data.trust);
@@ -229,9 +229,22 @@ function renderEvent(){
 
 function showLiveWaiting(){document.getElementById('lockBtn').style.display='none';document.getElementById('nextRoundBtn').style.display='none';toast('Decision locked. Waiting for the organiser to advance the room.')}
 
+function validateTeamRegistration(){
+ const raw=(document.getElementById('members')?.value||'').trim();
+ const names=raw.split(',').map(x=>x.trim()).filter(Boolean);
+ if(!document.getElementById('teamName')?.value.trim()){toast('Enter your team name first.');return false}
+ if(names.length<1){toast('Enter at least one teammate name.');return false}
+ if(names.length>3){toast('A team can have a maximum of 3 members. Remove the extra name.');return false}
+ if(names.some(n=>n.length<2||n.length>50||!/^[\\p{L}][\\p{L} .'-]*$/u.test(n))){toast('Use valid names with letters, spaces, apostrophes or hyphens.');return false}
+ const normal=names.map(n=>n.toLocaleLowerCase());
+ if(new Set(normal).size!==normal.length){toast('The same teammate name cannot be entered twice.');return false}
+ document.getElementById('members').value=names.join(', ');
+ return true;
+}
 async function startGame(){
+ if(!validateTeamRegistration())return;
  state.round=1;state.cash=INITIAL_CASH;state.trust=76;state.ledger=[];state.submitted=false;state.event=null;state.choices={};state.rationale='';state.prediction={volume:'',cash:''};state.lastRoundRecord=null;state.chain=initialChain();
- if(liveReady()){if(!(await joinLiveRoom()))return}else{state.team=(document.getElementById('teamName').value||'DAIRY TITANS').toUpperCase();state.members=document.getElementById('members').value||'4 operators';setTimeout(autoDisruption,450)}
+ if(liveReady()){if(!(await joinLiveRoom()))return}else{state.team=(document.getElementById('teamName').value||'DAIRY TITANS').toUpperCase();state.members=(document.getElementById('members').value||'').trim();setTimeout(autoDisruption,450)}
  document.getElementById('teamDisplay').textContent=state.team;document.getElementById('memberDisplay').textContent=state.members;
  go('game');renderEvent();render();renderRoundControls();if(state.submitted&&state.lastRoundRecord)renderRoundDebrief(state.lastRoundRecord);startTimer();
  toast(liveReady()?'Connected to the live dairy supply chain.':'Demo mode. Decisions are stored locally for this session.');
@@ -643,7 +656,7 @@ async function connectAdmin(){
  const code=(document.getElementById('adminCode').value||'IRMA-RM-01').trim().toUpperCase();const {data,error}=await db.from('game_sessions').select('*').eq('code',code).maybeSingle();if(error||!data){toast('Room not found. Create it first.');return}
  state.sessionId=data.id;state.sessionCode=code;state.round=data.round;state.event=data.event;state.role='admin';subscribeLive();renderEvent();refreshDisruptionPicker();render();document.getElementById('adminRoomCode').textContent=code;await refreshLeaderboard();toast('Connected to live room '+code);go('admin')
 }
-function endGame(){clearInterval(window.tick);if(state.round>=5&&state.submitted)showFinalResults();else{go('landing');toast('Simulation exited.')}}
+function endGame(){if(!window.confirm('Are you sure you want to exit the simulation? Your team may lose its current unsaved progress.'))return;clearInterval(window.tick);if(state.round>=5&&state.submitted)showFinalResults();else{go('landing');toast('Simulation exited.')}}
 function resetDemo(){location.reload()}
 function toast(t){const el=document.getElementById('toast');if(!el)return;el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}
 
