@@ -236,3 +236,103 @@
 .admin-disruption-actions button:disabled,.disruption-picker-label select:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:900px){.procurement-board,.route-plan-grid{grid-template-columns:1fr 1fr}.admin-disruption-console{grid-template-columns:1fr}}
 @media(max-width:620px){.procurement-board,.route-plan-grid,.exercise-brief-grid,.exercise-support-row,.quality-decisions,.channel-allocation-board{grid-template-columns:1fr}.plant-constraint-strip{grid-template-columns:1fr 1fr}.plant-constraint-strip>div:last-child{grid-column:1/-1}.production-board-head,.production-board-row{grid-template-columns:1fr 1fr}.production-board-head span:last-child,.production-board-row>strong{display:none}.admin-disruption-actions{align-items:flex-start;flex-direction:column}.quality-lot-head{align-items:flex-start;flex-direction:column}}
+
+/* ============================================================
+   UI REFRESH · dashboard-style game shell (inspired by Everest's
+   left-hand dashboard, decision screens and round information)
+   Visual layer only: no markup or logic changes.
+   ============================================================ */
+:root{
+  --ui-surface:#0f1512;
+  --ui-surface-2:#141c18;
+  --ui-surface-3:#1a241f;
+  --ui-edge:rgba(216,255,79,.10);
+  --ui-edge-strong:rgba(216,255,79,.28);
+  --ui-glow:0 0 0 1px rgba(216,255,79,.18),0 12px 40px rgba(0,0,0,.35);
+  --ui-radius:14px;
+}
+body{background:radial-gradient(1200px 600px at 50% -10%,#1b2a22 0%,#0a0d0c 60%) fixed,#0a0d0c;-webkit-font-smoothing:antialiased}
+
+/* Top bar: sticky, calmer, with a lime progress rail */
+.topbar{position:sticky;top:0;z-index:20;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);background:rgba(10,13,12,.82);border-bottom:1px solid var(--ui-edge)}
+.topbar::after{content:"";position:absolute;left:0;bottom:-1px;height:2px;width:var(--progress,0%);background:linear-gradient(90deg,var(--lime),#9fe05a);transition:width .6s ease}
+
+/* Panels and cards: consistent depth and radius */
+.panel,.sidebar>div,.team-card,.rank-card,.results-card,.closure-card,.exercise-brief-grid>*{border-radius:var(--ui-radius)}
+.panel{background:linear-gradient(180deg,var(--ui-surface-2),var(--ui-surface));border:1px solid var(--ui-edge);box-shadow:var(--ui-glow)}
+.team-card,.rank-card{background:linear-gradient(160deg,var(--ui-surface-3),var(--ui-surface-2));border:1px solid var(--ui-edge);transition:border-color .2s ease,transform .2s ease}
+.team-card:hover,.rank-card:hover{border-color:var(--ui-edge-strong);transform:translateY(-1px)}
+.team-card>span,.rank-card>span{font:600 10px var(--mono);letter-spacing:.12em;color:var(--lime)}
+
+/* Round eyebrow and title */
+.game-head{align-items:flex-end;padding-bottom:6px}
+.game-head h2{font-size:clamp(26px,3.4vw,40px);letter-spacing:-.01em}
+.eyebrow{font:600 11px var(--mono);letter-spacing:.14em;color:var(--lime);opacity:.9}
+
+/* Timer as a compact badge */
+.timer{display:inline-block;padding:8px 14px;border-radius:999px;background:rgba(216,255,79,.08);border:1px solid var(--ui-edge-strong);font:600 22px var(--mono);color:var(--lime);font-variant-numeric:tabular-nums}
+
+/* Tabs: segmented control */
+.tabs,.tab-bar,.tab-list{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:rgba(255,255,255,.03);border:1px solid var(--ui-edge);max-width:100%;overflow-x:auto;scrollbar-width:none}
+.tab-button,.tabs button,.tab-bar button{border-radius:999px;padding:9px 16px;font:600 11px var(--mono);letter-spacing:.08em;color:var(--muted);background:transparent;border:0;cursor:pointer;transition:background .2s,color .2s;white-space:nowrap}
+.tab-button:hover,.tabs button:hover,.tab-bar button:hover{color:var(--text)}
+.tab-button.active,.tabs button.active,.tab-bar button.active{background:var(--lime);color:#0a0d0c}
+.tab.active{animation:uiFade .35s ease both}
+@keyframes uiFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* Buttons: clear hierarchy with focus and press states */
+.btn{border-radius:999px;transition:transform .15s ease,box-shadow .2s ease,background .2s ease,color .2s ease;letter-spacing:.04em}
+.btn:hover{transform:translateY(-1px)}
+.btn:active{transform:translateY(0) scale(.99)}
+.btn.primary{box-shadow:0 8px 22px rgba(216,255,79,.18)}
+.btn.primary:hover{box-shadow:0 12px 30px rgba(216,255,79,.28)}
+.btn.ghost{border:1px solid var(--ui-edge-strong);background:transparent}
+.btn.ghost:hover{background:rgba(216,255,79,.06)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+button:disabled,.btn:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+
+/* Inputs: consistent, readable fields */
+input,select,textarea{border-radius:10px;transition:border-color .2s ease,box-shadow .2s ease}
+input:focus,select:focus,textarea:focus{border-color:var(--ui-edge-strong);box-shadow:0 0 0 3px rgba(216,255,79,.12);outline:none}
+
+/* Decision screen: cards with headers */
+.exercise-heading{padding:18px 20px;border:1px solid var(--ui-edge);border-radius:var(--ui-radius);background:linear-gradient(120deg,rgba(216,255,79,.06),rgba(255,255,255,.015))}
+.exercise-heading span{font:600 10px var(--mono);letter-spacing:.12em;color:var(--lime)}
+.exercise-heading h3{font-size:22px;margin:6px 0}
+.exercise-heading p{color:var(--muted);line-height:1.6}
+.exercise-field{border-radius:12px;border:1px solid var(--ui-edge);background:rgba(255,255,255,.02);transition:border-color .2s ease,background .2s ease}
+.exercise-field:hover{border-color:var(--ui-edge-strong);background:rgba(216,255,79,.03)}
+.route-plan-card,.quality-lot-card{border-radius:var(--ui-radius);border:1px solid var(--ui-edge);background:linear-gradient(180deg,var(--ui-surface-3),var(--ui-surface-2));transition:transform .2s ease,border-color .2s ease}
+.route-plan-card:hover,.quality-lot-card:hover{transform:translateY(-2px);border-color:var(--ui-edge-strong)}
+.exercise-live-preview{border-radius:12px;border:1px dashed var(--ui-edge-strong);background:rgba(216,255,79,.04)}
+
+/* 3D scene frame */
+.supply-chain-visual{border-radius:18px;border:1px solid var(--ui-edge);background:linear-gradient(180deg,#0d1714,#0a0f0d);box-shadow:var(--ui-glow),inset 0 1px 0 rgba(255,255,255,.04);overflow:hidden}
+.supply-chain-canvas-wrap{border-radius:14px;overflow:hidden}
+.chain-stage-steps span{border-radius:999px;transition:background .3s ease,color .3s ease,border-color .3s ease}
+.chain-stage-steps span.active{background:var(--lime);color:#0a0d0c;border-color:var(--lime)}
+.chain-stage-steps span.complete{border-color:var(--ui-edge-strong);color:var(--lime)}
+
+/* Ledger and rows: calmer rhythm */
+.ledger-row{border-bottom:1px solid rgba(255,255,255,.05);transition:background .2s ease}
+.ledger-row:not(.head):hover{background:rgba(216,255,79,.03)}
+.ledger-row.head{font:600 10px var(--mono);letter-spacing:.1em;color:var(--muted)}
+
+/* Progress bars */
+.perf-bar,.bar{background:rgba(255,255,255,.07);border-radius:999px;overflow:hidden}
+.perf-fill{border-radius:999px;background:linear-gradient(90deg,#9fe05a,var(--lime));transition:width .8s cubic-bezier(.2,.8,.2,1)}
+
+/* Toast: floating, readable */
+#toast{border-radius:12px;backdrop-filter:blur(8px);background:rgba(15,21,18,.92);border:1px solid var(--ui-edge-strong);box-shadow:var(--ui-glow)}
+
+/* Reduced motion respected */
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* Phones: 16px gutter, no horizontal page scroll */
+@media (max-width:640px){
+  .game-head{flex-direction:column;align-items:flex-start;gap:12px}
+  .tabs,.tab-bar,.tab-list{width:100%}
+  .tab-button,.tabs button,.tab-bar button{padding:8px 12px;font-size:10px}
+  .supply-chain-visual{border-radius:14px}
+  body,.screen{overflow-x:hidden}
+}
