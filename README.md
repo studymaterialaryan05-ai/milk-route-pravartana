@@ -48,11 +48,13 @@ Supabase documents browser initialization with the project URL and publishable k
 5. Submit the team's decision.
 6. The team waits in the live room until the organiser advances the round.
 
-## Important prototype security note
+## Security model and limitations
 
-The current competition build uses anonymous Supabase access so students can join without creating accounts. The RLS policies therefore allow the browser to read/write the competition tables. This is suitable for a controlled student-event prototype, but it is not production-grade authorization.
+The browser uses Supabase Anonymous Auth, so participants do not need email/password accounts. Each device receives a distinct Auth user ID. RLS allows authenticated devices to read the shared room and leaderboard, but only the room's organiser identity can create/update its room, and only the owning team identity can insert/update its team row. Organiser ownership is checked again in the client before connecting to a room.
 
-Before a high-stakes public competition, move organiser actions behind authenticated users or Supabase Edge Functions and restrict team writes to the owning team/session.
+This is suitable for a controlled classroom competition, not a high-stakes public tournament. Anonymous users can still create multiple identities, and authenticated users can read the competition's team rows for the leaderboard. For stronger anti-cheat guarantees, move score calculation and round transitions into trusted server-side functions and add rate limits.
+
+**Existing rooms:** rooms created before the ownership migration have a null `organiser_id` and cannot be managed under the new policy. Create a fresh room after applying the migration. Existing team rows with null `user_id` cannot be resumed by the new client.
 
 ## Fallback
 
