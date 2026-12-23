@@ -658,7 +658,15 @@ function initSupplyChain3D(){
   const sun=new THREE.DirectionalLight(0xfff0c9,2.4);sun.position.set(-10,20,14);sun.castShadow=true;scene.add(sun);
   const mat=(color,roughness=.8,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
   const green=mat(0x456a42),darkGreen=mat(0x28452e),wood=mat(0x79563c),cream=mat(0xe8e1c9),white=mat(0xf1f0e9),black=mat(0x222725),steel=mat(0xb8c3c4,.35,.72),blue=mat(0x477b9b),red=mat(0xb65a3d),roadMat=mat(0x333b39),yellow=mat(0xd9bf57);
-  const ground=new THREE.Mesh(new THREE.BoxGeometry(32,.3,13),green);ground.position.y=-.25;ground.receiveShadow=true;scene.add(ground);
+  // Procedural textures drawn once on canvas: brick, timber planks and grass. Cheap on GPU memory and reused by several meshes.
+  function makeTexture(draw,repeatX=1,repeatY=1){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');draw(x,256);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(repeatX,repeatY);t.colorSpace=THREE.SRGBColorSpace;return t}
+  const brickTex=makeTexture((x,s)=>{x.fillStyle='#b5573f';x.fillRect(0,0,s,s);const rows=8,cols=4;for(let r=0;r<rows;r++){const h=s/rows,off=(r%2)*(s/cols/2);for(let c2=-1;c2<=cols;c2++){const w=s/cols;const tone=(Math.sin(r*12.9+c2*7.3)*.5+.5)*18-9;x.fillStyle=`rgb(${181+tone},${87+tone*.5},${63+tone*.4})`;x.fillRect(c2*w+off,r*h,w-3,h-3)}}},2,1);
+  const plankTex=makeTexture((x,s)=>{x.fillStyle='#8a5f3f';x.fillRect(0,0,s,s);for(let i=0;i<8;i++){const t=(Math.sin(i*5.7)*.5+.5)*14-7;x.fillStyle=`rgb(${138+t},${95+t*.6},${63+t*.4})`;x.fillRect(i*32,0,32,s);x.fillStyle='rgba(40,25,15,0.55)';x.fillRect(i*32,0,2,s)}for(let k=0;k<60;k++){x.fillStyle='rgba(50,30,15,0.18)';x.fillRect(Math.random()*s,Math.random()*s,1+Math.random()*2,8+Math.random()*20)}},1,1);
+  const grassTex=makeTexture((x,s)=>{x.fillStyle='#456a42';x.fillRect(0,0,s,s);for(let k=0;k<900;k++){const g=Math.random()*30-15;x.fillStyle=`rgba(${70+g},${105+g},${60+g},0.55)`;x.fillRect(Math.random()*s,Math.random()*s,2,2)}},8,4);
+  const brickMat=new THREE.MeshStandardMaterial({map:brickTex,roughness:.92});
+  const plankMat=new THREE.MeshStandardMaterial({map:plankTex,roughness:.85});
+  const grassMat=new THREE.MeshStandardMaterial({map:grassTex,roughness:.95});
+  const ground=new THREE.Mesh(new THREE.BoxGeometry(32,.3,13),grassMat);ground.position.y=-.25;ground.receiveShadow=true;scene.add(ground);
   const road=new THREE.Mesh(new THREE.BoxGeometry(29,.08,2.2),roadMat);road.position.set(0,-.04,3.2);scene.add(road);
   for(let x=-13;x<14;x+=2.3){const dash=new THREE.Mesh(new THREE.BoxGeometry(1.1,.03,.06),yellow);dash.position.set(x,.02,3.2);scene.add(dash)}
   const stations=[];
@@ -688,7 +696,7 @@ function initSupplyChain3D(){
   }
   // 01 FARM: pitched-roof barn with a hayloft, glass side windows, a grain silo, hay bales, a fence and two cows.
   const farm=station(-12,-1.35,'FARM',0xa9b56c);
-  box(farm,0,.95,0,3.2,1.9,2.2,barnWood);
+  box(farm,0,.95,0,3.2,1.9,2.2,plankMat);
   prism(farm,0,1.9,0,3.6,1.25,2.5,red);
   bx(farm,0,.72,1.11,.9,1.3,.06,ink);
   bx(farm,0,1.6,1.11,.5,.42,.06,trim);
@@ -730,26 +738,44 @@ function initSupplyChain3D(){
   for(const s of [-1,1])bx(plant,s*1.15,1.7,1.46,.6,.6,.04,glass);
   // 05 MARKET: distributor shop with striped awning, sign, shop windows, door and stacked crates out front.
   const market=station(12,-1.35,'MARKET',0xd5a56f);
-  box(market,0,.85,0,3.3,1.7,2.6,red);
+  box(market,0,.85,0,3.3,1.7,2.6,brickMat);
   box(market,0,1.8,0,3.5,.18,2.8,cream);
   bx(market,0,1.55,1.31,2.4,.3,.04,ink);
   for(let i=0;i<5;i++)bx(market,-1.3+i*.65,1.2,1.6,.65,.08,.4,i%2?cream:awningRed);
   for(const s of [-1,1])bx(market,s*1.0,.75,1.31,.8,.6,.04,glass);
   bx(market,0,.6,1.32,.55,1.2,.04,black);
   for(const x of [-1.5,-.9,1.2])bx(market,x,.22,1.95,.5,.44,.5,cream);
-  // Milk tanker truck on the road: cab with windscreen, headlights, banded tank, exhaust and wheels.
+  // Milk tanker truck on the road. Each wheel is a pivot group whose axle is its local Z axis, so it spins about its centre.
   const truck=new THREE.Group();scene.add(truck);
-  box(truck,-.3,.4,0,2.7,.3,.9,black);
-  box(truck,.7,.95,0,.85,1.15,.9,blue);
-  bx(truck,.7,1.56,0,.92,.08,.98,ink);
-  bx(truck,1.135,1.02,0,.04,.46,.72,glass);
-  bx(truck,1.22,.42,0,.1,.2,1,ink);
-  for(const z of [-.36,.36])bx(truck,1.15,.75,z,.03,.1,.14,lampWarm);
+  truck.userData.wheels=[];
+  const tyreMat=mat(0x1a1d1c,.92),rimMat=mat(0xc9d2d3,.3,.8),stripeMat=mat(0xd9bf57,.5),lampRed=mat(0xc0392b,.3,.1),bodyRed=mat(0xb8432f,.6);
+  box(truck,-.3,.4,0,2.7,.3,.9,black);                 // chassis
+  bx(truck,-.3,.3,0,2.9,.12,.6,ink);                   // underbody shadow
+  box(truck,.7,.95,0,.85,1.15,.9,blue);                // cab body
+  bx(truck,.7,1.56,0,.92,.08,.98,ink);                 // cab roof
+  bx(truck,.7,.68,.455,.87,.08,.01,stripeMat);         // cab side stripe
+  bx(truck,.7,.68,-.455,.87,.08,.01,stripeMat);
+  bx(truck,1.135,1.02,0,.04,.46,.72,glass);            // windscreen
+  bx(truck,1.22,.42,0,.1,.2,1,ink);                    // bumper
+  bx(truck,1.19,.6,0,.03,.14,.6,rimMat);               // chrome grille
+  for(const z of [-.36,.36])bx(truck,1.15,.75,z,.03,.1,.14,lampWarm);  // headlights
+  for(const z of [-.36,.36])bx(truck,-1.66,.65,z,.03,.12,.14,lampRed); // tail lights
+  for(const z of [-.6,.6])bx(truck,1.1,1.25,z,.04,.25,.04,ink);        // mirror arms
   const tank=cylinder(truck,-.55,1.12,0,.52,.52,1.55,steel,32);tank.rotation.z=Math.PI/2;tank.scale.x=1.25;
   for(const x of [-1.1,-.3]){const band=cy(truck,x,1.12,0,.56,.56,.05,pipeMat,32);band.rotation.z=Math.PI/2}
-  cy(truck,-.55,1.66,0,.12,.12,.08,ink,16);
-  cy(truck,.25,1.9,-.35,.05,.05,.6,ink,10);
-  for(const x of [-1,.75])for(const z of [-.53,.53]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.16,20),black);wheel.rotation.x=Math.PI/2;wheel.position.set(x,.3,z);wheel.castShadow=true;truck.add(wheel);truck.userData.wheels=(truck.userData.wheels||[]).concat(wheel)}
+  bx(truck,-.55,1.645,0,1.2,.02,.14,stripeMat);        // tank top stripe
+  bx(truck,-.55,.62,0,1.4,.12,.7,ink);                 // tank cradle
+  cy(truck,.25,1.9,-.35,.05,.05,.6,rimMat,10);         // chrome exhaust
+  for(const x of [-1,.75])for(const z of [-.6,.6])bx(truck,x,.68,z,.6,.06,.2,ink);  // fender arches
+  function wheel(x,z){
+   const g=new THREE.Group();g.position.set(x,.3,z);truck.add(g);
+   const tyre=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.16,24),tyreMat);tyre.rotation.x=Math.PI/2;tyre.castShadow=true;g.add(tyre);
+   const rim=new THREE.Mesh(new THREE.CylinderGeometry(.18,.18,.18,20),rimMat);rim.rotation.x=Math.PI/2;g.add(rim);
+   const hub=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,.2,12),steel);hub.rotation.x=Math.PI/2;g.add(hub);
+   for(let i=0;i<5;i++){const a=i/5*Math.PI*2;const lug=new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,.21,6),steel);lug.rotation.x=Math.PI/2;lug.position.set(Math.cos(a)*.11,Math.sin(a)*.11,0);g.add(lug)}
+   truck.userData.wheels.push(g);
+  }
+  for(const x of [-1,.75])for(const z of [-.53,.53])wheel(x,z);
   const arrow=new THREE.Mesh(new THREE.ConeGeometry(.18,.5,12),yellow);arrow.rotation.z=-Math.PI/2;arrow.position.set(1.4,1.05,0);truck.add(arrow);
   const ambientParticles=new THREE.Group();scene.add(ambientParticles);
   for(let i=0;i<28;i++){const p=new THREE.Mesh(new THREE.SphereGeometry(.035,6,6),mat(0xe6e8c8));p.position.set(-14+Math.random()*28,.3+Math.random()*2,-5+Math.random()*8);ambientParticles.add(p)}
